@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isStandaloneJiwoo, JIWOO_MAX_CALL_PHOTOS } from "@/lib/dokyeong/character-modes";
+import { hasPhotoAlbum, JIWOO_MAX_CALL_PHOTOS } from "@/lib/dokyeong/character-modes";
 import sharp from "sharp";
 import { noStore, sameOrigin } from "@/lib/dokyeong/auth";
 import { callPhotoResponse, editorCallPhotos } from "@/lib/dokyeong/call-photos";
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       return failure("사진이 나올 상황을 1~240자로 적어 줘.", 400);
     }
     const details = validPhotoDetails(data.details) ? data.details : undefined;
-    if (isStandaloneJiwoo(characterId) && (action === "add" || action === "edit") && !details) {
+    if (hasPhotoAlbum(characterId) && (action === "add" || action === "edit") && !details) {
       return failure("태그 1~8개와 사진 용도를 확인해 줘. 시간을 쓰려면 시작과 끝을 모두 입력해 줘.", 400);
     }
     let image: string | undefined;
@@ -58,8 +58,8 @@ export async function POST(request: NextRequest, { params }: Params) {
       } catch { return failure("이 사진을 읽지 못했어. JPG나 PNG로 다시 선택해 줘.", 400); }
     }
     const photos = await editorCallPhotos<CallPhoto[] | null>(token, characterId, action,
-      action !== "add" || isStandaloneJiwoo(characterId) ? photoId : undefined, situation, image, details);
-    if (!photos) return failure(action === "add" ? `사진을 더 추가할 수 없어. 최대 ${(isStandaloneJiwoo(characterId) ? JIWOO_MAX_CALL_PHOTOS : MAX_CALL_PHOTOS)}장까지 저장할 수 있어.` : "사진을 찾지 못했어. 새로고침해 줘.", 409);
+      action !== "add" || hasPhotoAlbum(characterId) ? photoId : undefined, situation, image, details);
+    if (!photos) return failure(action === "add" ? `사진을 더 추가할 수 없어. 최대 ${(hasPhotoAlbum(characterId) ? JIWOO_MAX_CALL_PHOTOS : MAX_CALL_PHOTOS)}장까지 저장할 수 있어.` : "사진을 찾지 못했어. 새로고침해 줘.", 409);
     return Response.json(photos, { headers: noStore });
   } catch {
     return failure("통화 사진을 저장하지 못했어. 다시 시도해 줘.", 503);

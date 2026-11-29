@@ -1,6 +1,6 @@
 import { rpc } from "./settings";
 import type { CallPhoto, PhotoDetails } from "./call-scenes";
-import { isStandaloneJiwoo } from "./character-modes";
+import { hasPhotoAlbum, isStandaloneJiwoo } from "./character-modes";
 
 export function readCallPhotos(characterId: string) {
   if (!process.env.CHARACTER_HISTORY_KEY) return Promise.resolve([]);
@@ -19,6 +19,12 @@ export function editorCallPhotos<T>(token: string, characterId: string, action: 
   if (isStandaloneJiwoo(characterId)) {
     return rpc<T>("live_jiwoo_photo_album_edit", {
       edit_token: token, action, target_photo: photoId, new_situation: situation, new_image: image, details,
+    }, 10000);
+  }
+  if (hasPhotoAlbum(characterId)) {
+    return rpc<T>("live_character_photo_album_edit", {
+      edit_token: token, target_character: characterId, action, target_photo: photoId,
+      new_situation: situation, new_image: image, details,
     }, 10000);
   }
   return rpc<T>("live_call_photos_edit", {

@@ -19,9 +19,9 @@ vm.runInNewContext(ts.transpileModule(memorySource,{compilerOptions:{module:ts.M
  require:name=>name==='./character-modes'?characterModes:name==='./jiwoo-lock-data'?lockData:name==='./time-context'?{koreaTime:date=>date.toISOString()}:{},
 });
 
-async function prepare(activity, model=null, jiwoo=false, draft={}, latest='뭐 해?', now='2026-11-14T02:00:00+09:00', photos=[], preceding=[], attachment=null,conversationRules,lockResult={context:''}){
+async function prepare(activity, model=null, jiwoo=false, draft={}, latest='뭐 해?', now='2026-11-14T02:00:00+09:00', photos=[], preceding=[], attachment=null,conversationRules,lockResult={context:''},characterOverride){
  const calls=[],prompts=[],models=[],warnings=[],images=[];
- const characterId=jiwoo?characterModes.STANDALONE_JIWOO_ID:'onyeu';
+ const characterId=characterOverride?.id||(jiwoo?characterModes.STANDALONE_JIWOO_ID:'onyeu');
  const job={id:'pending',character_id:characterId,kind:'reply',lease:'lease',payload:{messages:[{role:'user',content:latest}],attachedPhotoId:attachment?'pending':undefined},context:{messages:[...preceding,{id:'pending',role:'user',content:latest,ts:Date.parse(now)}],memory:''},activity};
  const mocks={
   './project-reply':{projectReply:async text=>text},
@@ -37,7 +37,7 @@ async function prepare(activity, model=null, jiwoo=false, draft={}, latest='뭐 
   './project-context':{projectContext:async()=>{assert.ok(!jiwoo);return ''; }},
   './project-dialogue':projectDialogue,
   './memory':{serverRpc:async(_,body)=>{calls.push(body);return body.action==='claim'?job:body.action==='media'?attachment:{};},transcript:memoryExports.transcript,updateMemory:async()=>0},
-  './characters':{readLiveCharacter:async()=>({id:characterId,name:jiwoo?'지우':'온유',prompt:'저장된 설정'})},
+  './characters':{readLiveCharacter:async()=>({id:characterId,name:characterOverride?.name||(jiwoo?'지우':'온유'),prompt:'저장된 설정'})},
   './model-settings':{liveModelOverrides:async()=>({textModel:model})},
   './gemini-json':{geminiJson:async(prompt,_schema,_signal,image,options)=>{prompts.push(prompt);models.push(options?.model);images.push(image);if(_schema.properties.selection)return {selection:draft.albumSelection||''};return {kind:jiwoo?'photo':'reply',text:jiwoo?'*웃으며* 형, 나 쉬고 있었어 ㅋㅋ':'잠깐 쉬고 있었어.',scene:'',delaySeconds:8,awaySeconds:0,activity:'',...draft};}},
   './time-context':{currentTimeContext:()=>''},'./samples':{relatedSampleContext:async()=>''},
@@ -326,3 +326,24 @@ test('proactive photo selection attaches through the existing texting workflow o
  for(const text of ['지금 같이 놀고 싶은 남친 반응','말투 수정본','문자 수정본'])assert.ok(outcome.prompts[0].includes(text));
  assert.doesNotMatch(outcome.prompts[0],/\[지우의 일상 말투\]/);
  });
+
+
+test('Seonghyeon shares his own contextual album without Jiwoo settings or generating an existing photo',async()=>{
+ const character={id:characterModes.SEONGHYEON_ID,name:'성현'};
+ const photos=[{id:'basketball',situation:'성인 대학생 성현이 농구 후 쉬는 사진',tags:['농구','운동 끝','땀','셀카','휴식'],useFor:'both'}];
+ const draft={kind:'album',text:'농구 끝나고 잠깐 쉬는 중이야.',scene:'1'};
+ for(const latest of ['농구하는 사진 보여줘','농구 끝났어?']) {
+  const result=await prepare(null,null,false,draft,latest,undefined,photos,[],null,undefined,undefined,character);
+  assert.equal(result.calls.at(-1).action,'schedule');
+  assert.equal(result.calls.at(-1).data.albumPhotoId,'basketball');
+  assert.equal(result.calls.at(-1).data.photo,null);
+  assert.match(result.prompts[0],/성현 사진첩/);
+  assert.doesNotMatch(result.prompts[0],/지우 사진첩|넘겨온 대화 맥락|문자 전용 예시/);
+ }
+ const fresh=await prepare(null,null,false,{...draft,kind:'album'},'지금 새로 셀카 찍어줘',undefined,photos,[],null,undefined,undefined,character);
+ assert.equal(fresh.calls.at(-1).data.albumPhotoId,undefined);
+ assert.ok(fresh.calls.at(-1).data.photo);
+ const refused=await prepare(null,null,false,draft,'사진은 보내지 마',undefined,photos,[],null,undefined,undefined,character);
+ assert.equal(refused.calls.at(-1).data.albumPhotoId,undefined);
+ assert.equal(refused.calls.at(-1).data.photo,null);
+});

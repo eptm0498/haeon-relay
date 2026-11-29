@@ -7,7 +7,7 @@ import { after, NextRequest } from "next/server";
 import { authenticated, noStore, sameOrigin, unauthorized } from "@/lib/dokyeong/auth";
 import { liveConfig } from "@/lib/dokyeong/config";
 import { liveModelOverrides, realtimeSpeechModel } from "@/lib/dokyeong/model-settings";
-import { formatJiwooUserMessage, jiwooSceneSystemPrompt, jiwooSpokenText, isStandaloneJiwoo } from "@/lib/dokyeong/character-modes";
+import { formatJiwooUserMessage, jiwooSceneSystemPrompt, jiwooSpokenText, hasPhotoAlbum, isStandaloneJiwoo } from "@/lib/dokyeong/character-modes";
 import { readLiveCharacter } from "@/lib/dokyeong/characters";
 import { readCallPhotos } from "@/lib/dokyeong/call-photos";
 import { callScenePrompt, callSceneReader, isCallPhotoId } from "@/lib/dokyeong/call-scenes";
@@ -439,6 +439,7 @@ export async function POST(request: NextRequest) {
   timings.characterReadyMs = elapsed();
   const standaloneJiwoo = isStandaloneJiwoo(character.id);
   const jiwooCall = standaloneJiwoo && realtime;
+  const albumCall = hasPhotoAlbum(character.id) && realtime;
   if (visualOnly && !jiwooCall) return Response.json({ error: "영상통화 상태를 확인해 줘." }, { status: 400 });
   if (audioOnlyMonologue && !jiwooCall) return Response.json({ error: "음성통화 상태를 확인해 줘." }, { status: 400 });
   if (!jiwooCall) cameraFrames = [];
@@ -495,7 +496,7 @@ export async function POST(request: NextRequest) {
     standaloneJiwoo ? jiwooHandoffContext() : "",
   ]);
   timings.contextReadyMs = elapsed();
-  const currentPhoto = callPhotos?.some(photo => photo.id === callPhoto && (!jiwooCall || photoSupports(photo, "call"))) ? callPhoto : null;
+  const currentPhoto = callPhotos?.some(photo => photo.id === callPhoto && (!albumCall || photoSupports(photo, "call"))) ? callPhoto : null;
   const linked=!standaloneJiwoo && isProjectCharacter(character);
   const responseTime = new Date();
   const prompt = character.prompt + (linked ? "" : currentTimeContext(responseTime,character.id)) + (activity?.until?`\n[현실 시간에 맞춘 현재 행동] ${activity.reason}; 완료 예정 ${activity.until}. 실제 경과 시간을 고려해 이미 돌아온 것처럼 말하지 마.\n`:"") + (standaloneJiwoo ? "" : timingPrompt) + remembered + (sleepModeUntil > now ? SLEEP_MODE_PROMPT : "") + sampleContext + project + (standaloneJiwoo ? "" : photoRequestPrompt(character.name) + `
@@ -512,13 +513,13 @@ export async function POST(request: NextRequest) {
   const jiwooPhotoRequested = jiwooCall && !openingCallId && !visualOnly && !audioOnlyMonologue &&
     (wantsPhoto(jiwooPhotoText, jiwooPhotoContext) || contextualPhotoRequest(jiwooPhotoText, jiwooPhotoContext));
   const jiwooFreshPhoto = jiwooPhotoRequested && wantsFreshPhoto(jiwooPhotoText, jiwooPhotoContext);
-  const sceneOptions = jiwooFreshPhoto ? [] : jiwooCall
+  const sceneOptions = jiwooFreshPhoto ? [] : albumCall
     ? matchingAlbumPhotos(callPhotos ?? [], messages, "call", { current: currentPhoto, scheduled: scheduledCallPhotos(callPhotos ?? [], responseTime) })
     : callPhotos ?? [];
-  const homePhoto = jiwooCall && !jiwooFreshPhoto
+  const homePhoto = albumCall && !jiwooFreshPhoto
     ? pickAlbumPhoto(homeAlbumPhotos(callPhotos ?? [], "call"), currentPhoto ? [currentPhoto] : [])
     : undefined;
-  const modePrompt = standaloneJiwoo && !jiwooCall ? jiwooRule(jiwooPreferences, "text") : callScenePrompt(sceneOptions, currentPhoto ?? null, jiwooCall, homePhoto);
+  const modePrompt = standaloneJiwoo && !jiwooCall ? jiwooRule(jiwooPreferences, "text") : callScenePrompt(sceneOptions, currentPhoto ?? null, albumCall, homePhoto, character.name);
   const mediumPrompt = !standaloneJiwoo ? "" : jiwooCall
     ? videoCall
       ? cameraFrames.length
