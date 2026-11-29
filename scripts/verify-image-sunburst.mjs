@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import ts from 'typescript';
 
-const offline=spawnSync(process.execPath,['--test','tests/image-scene.test.mjs','tests/image-generation.test.mjs','tests/image-reference.test.mjs'],{stdio:'inherit'});
+const offline=spawnSync(process.execPath,['--test','tests/image-scene.test.mjs','tests/image-generation.test.mjs','tests/image-reference.test.mjs','tests/generated-photo-album.test.mjs'],{stdio:'inherit'});
 if(offline.status!==0)throw new Error('Image scene and generation regression checks failed');
 
 // Explicit release check: one image, never saved to chat history or sent as a notification.
