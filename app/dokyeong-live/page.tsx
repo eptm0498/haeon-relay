@@ -16,7 +16,7 @@ import { selectVisualMonologueTurn } from "@/lib/dokyeong/visual-monologue";
 import IncomingCallScreen from "./IncomingCallScreen";
 import { resolveIncomingCall, useIncomingCall } from "./useIncomingCall";
 import { encodeSpeechWav, speechRms, speechThresholds, SpeechTurnBuffer } from "@/lib/dokyeong/speech-capture";
-import { isStandaloneJiwoo, STANDALONE_JIWOO_ID } from "@/lib/dokyeong/character-modes";
+import { isStandaloneJiwoo, usesImmediateTextReplies, STANDALONE_JIWOO_ID } from "@/lib/dokyeong/character-modes";
 import { callPhotoUrl, isCallPhotoId, type CallPhoto } from "@/lib/dokyeong/call-scenes";
 import { pickJiwooCallPhoto } from "@/lib/dokyeong/jiwoo-bedtime";
 import { useChatScroll } from "./useChatScroll";
@@ -612,7 +612,7 @@ export default function DokyeongLive() {
   async function reply(userText: string, image?: ChatImage, openingCallId?: string, speechEndedAt?: number, visualOnly = false, visualFollowUp = false, audioOnlyMonologue = false) {
     const requestCharacterId = characterIdRef.current;
     const realtime = chatModeRef.current === "voice";
-    const jiwooText = isStandaloneJiwoo(requestCharacterId) && !realtime;
+    const immediateText = usesImmediateTextReplies(requestCharacterId) && !realtime;
     const text = userText.trim().slice(0, 1500);
     if (!text && !image && !openingCallId && !visualOnly && !audioOnlyMonologue) { if (running.current) setMode("listening"); return; }
     if (!historyReady || resetting) { setError("대화 기록을 불러온 뒤 다시 보내줘."); return; }
@@ -625,7 +625,7 @@ export default function DokyeongLive() {
     const incoming = { id: crypto.randomUUID(), role: "user" as const, content: text, ts: Date.now(), image };
     const autonomous = visualOnly || audioOnlyMonologue;
     const conversation = openingCallId || autonomous ? [...messageRef.current] : [...messageRef.current, incoming];
-    if (!openingCallId && !autonomous) setHistory(conversation, jiwooText ? incoming.id : undefined);
+    if (!openingCallId && !autonomous) setHistory(conversation, immediateText ? incoming.id : undefined);
     setMode("thinking");
     const controller = new AbortController(); requestRef.current = controller;
 
@@ -692,7 +692,7 @@ export default function DokyeongLive() {
 
     try {
       if (!openingCallId && !autonomous) await sharedHistory.synchronize();
-      if (jiwooText || controller.signal.aborted) return;
+      if (immediateText || controller.signal.aborted) return;
       const cameraFrames = realtime && isStandaloneJiwoo(requestCharacterId) && camera.stream ? camera.getFrames() : [];
       if (visualOnly && !cameraFrames.length) return;
       const activeSleepModeUntil = readSleepModeUntil(requestCharacterId);

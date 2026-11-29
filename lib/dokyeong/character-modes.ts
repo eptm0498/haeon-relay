@@ -6,6 +6,10 @@ export function hasPhotoAlbum(id?: string | null) {
   return isStandaloneJiwoo(id) || id?.toLowerCase() === SEONGHYEON_ID;
 }
 
+export function usesImmediateTextReplies(id?: string | null) {
+  return isStandaloneJiwoo(id) || id?.toLowerCase() === SEONGHYEON_ID;
+}
+
 export function isStandaloneJiwoo(id?: string | null) {
   return id?.toLowerCase() === STANDALONE_JIWOO_ID;
 }

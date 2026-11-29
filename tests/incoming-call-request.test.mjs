@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { requestsIncomingCall } from "../lib/dokyeong/incoming-call-intent.ts";
-import { STANDALONE_JIWOO_ID } from "../lib/dokyeong/character-modes.ts";
+import { STANDALONE_JIWOO_ID, SEONGHYEON_ID, isStandaloneJiwoo, usesImmediateTextReplies } from "../lib/dokyeong/character-modes.ts";
 
 test("direct requests ask Jiwoo to ring now and reported or future requests do not", () => {
   for (const text of [
@@ -33,7 +33,7 @@ function routeFixture() {
     "@/lib/dokyeong/reply-jobs": { runReplyWorker: async id => pushCalls.push(id) },
     "@/lib/dokyeong/push": { deliverPushJobs: async () => pushCalls.push("push") },
     "@/lib/dokyeong/image-jobs": {},
-    "@/lib/dokyeong/character-modes": { isStandaloneJiwoo: id => id === STANDALONE_JIWOO_ID },
+    "@/lib/dokyeong/character-modes": { isStandaloneJiwoo, usesImmediateTextReplies },
     "@/lib/dokyeong/incoming-call-intent": { requestsIncomingCall },
     "@/lib/dokyeong/reply-timing": { urgentMessage: () => false },
     "@/lib/dokyeong/memory": { updateMemory: async () => {} },
@@ -83,5 +83,39 @@ test("Jiwoo's attachment can be sent alone or with a caption and enqueues a repl
     assert.deepEqual(fixture.rpcCalls.map(call => call.name), ["live_append_jiwoo_text"]);
     await Promise.all(fixture.tasks.map(run => run()));
     assert.deepEqual(fixture.pushCalls, ["reply"]);
+  }
+});
+
+test("Seonghyeon saves text and requests its reply atomically without invoking Jiwoo's calling feature", async () => {
+  for (const content of ['성현아 뭐 해?', '전화 걸어줘']) {
+    const fixture = routeFixture();
+    const id = 'aabbccdd-1234-4321-aaaa-abcdef123456';
+    const epoch = 'aabbccdd-1234-4321-aaaa-abcdef123457';
+    const response = await fixture.post(new Request('https://app.test/api/dokyeong/history', {
+      method: 'POST', body: JSON.stringify({action: 'append', characterId: SEONGHYEON_ID, epoch, replyTo: id,
+        messages: [{id, role: 'user', ts: 1, content}]}),
+    }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(fixture.rpcCalls.map(call => call.name), ['live_append_immediate_text']);
+    assert.equal(fixture.rpcCalls[0].body.target_character, SEONGHYEON_ID);
+    assert.equal(fixture.rpcCalls[0].body.reply_to, id);
+    await Promise.all(fixture.tasks.map(run => run()));
+    assert.deepEqual(fixture.pushCalls, ['reply']);
+  }
+});
+
+test("Seonghyeon's uncaptioned photo uses the atomic reply path; other characters cannot opt into it", async () => {
+  const id = 'aabbccdd-1234-4321-aaaa-abcdef123456';
+  const epoch = 'aabbccdd-1234-4321-aaaa-abcdef123457';
+  const image = {mimeType: 'image/jpeg', dataUrl: 'data:image/jpeg;base64,YWJj'};
+  for (const [characterId, status] of [[SEONGHYEON_ID, 200], ['1e50ad74-d4a0-4204-9064-ffa5c61530d2', 400]]) {
+    const fixture = routeFixture();
+    const response = await fixture.post(new Request('https://app.test/api/dokyeong/history', {
+      method: 'POST', body: JSON.stringify({action: 'append', characterId, epoch, replyTo: id,
+        messages: [{id, role: 'user', ts: 1, content: '', image}]}),
+    }));
+    assert.equal(response.status, status);
+    assert.equal(fixture.rpcCalls.length, status === 200 ? 1 : 0);
+    if (status === 200) assert.deepEqual(JSON.parse(JSON.stringify(fixture.rpcCalls[0].body.incoming[0].image)), image);
   }
 });

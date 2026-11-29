@@ -6,7 +6,7 @@ import { rpc } from "@/lib/dokyeong/settings";
 import { deliverReplies, runReplyWorker } from "@/lib/dokyeong/reply-jobs";
 import { deliverPushJobs } from "@/lib/dokyeong/push";
 import { runImageJob } from "@/lib/dokyeong/image-jobs";
-import { isStandaloneJiwoo } from "@/lib/dokyeong/character-modes";
+import { isStandaloneJiwoo, usesImmediateTextReplies } from "@/lib/dokyeong/character-modes";
 import { requestsIncomingCall } from "@/lib/dokyeong/incoming-call-intent";
 import { urgentMessage } from "@/lib/dokyeong/reply-timing";
 import { updateMemory } from "@/lib/dokyeong/memory";
@@ -62,13 +62,13 @@ export async function POST(request: NextRequest) {
     if (body.replyTo !== undefined) {
       const reply = messages.find((message: {id:string}) => message.id === body.replyTo);
       const hasAttachment = reply?.image?.dataUrl.startsWith("data:") === true;
-      if (body.action !== "append" || !isStandaloneJiwoo(body.characterId) ||
+      if (body.action !== "append" || !usesImmediateTextReplies(body.characterId) ||
           typeof body.replyTo !== "string" || !uuid.test(body.replyTo) || reply?.role !== "user" ||
           (reply.image && !hasAttachment) ||
           (!reply.content.trim() && !hasAttachment) || reply.content.length > 1500) {
         return Response.json({ error: "문자 답장 요청을 확인해 줘." }, { status: 400, headers: noStore });
       }
-      if (!hasAttachment && requestsIncomingCall(reply.content)) {
+      if (isStandaloneJiwoo(body.characterId) && !hasAttachment && requestsIncomingCall(reply.content)) {
         const { incoming_call_id: callId, ...saved } = await rpc<Record<string, unknown> & {incoming_call_id?: string}>("live_request_jiwoo_call", {
           server_token: process.env.CHARACTER_HISTORY_KEY,
           expected_epoch: body.epoch,
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
         });
         return Response.json({ ...saved, incomingCallId: callId }, { headers: noStore });
       }
-      const { reply_job_id: jobId, ...saved } = await rpc<Record<string, unknown> & {reply_job_id?: string}>("live_append_jiwoo_text", {
+      const { reply_job_id: jobId, ...saved } = await rpc<Record<string, unknown> & {reply_job_id?: string}>(isStandaloneJiwoo(body.characterId) ? "live_append_jiwoo_text" : "live_append_immediate_text", {
         server_token: process.env.CHARACTER_HISTORY_KEY,
         target_character: body.characterId,
         expected_epoch: body.epoch,

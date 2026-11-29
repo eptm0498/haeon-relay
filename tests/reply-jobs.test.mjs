@@ -22,7 +22,7 @@ vm.runInNewContext(ts.transpileModule(memorySource,{compilerOptions:{module:ts.M
 async function prepare(activity, model=null, jiwoo=false, draft={}, latest='뭐 해?', now='2026-11-14T02:00:00+09:00', photos=[], preceding=[], attachment=null,conversationRules,lockResult={context:''},characterOverride){
  const calls=[],prompts=[],models=[],warnings=[],images=[];
  const characterId=characterOverride?.id||(jiwoo?characterModes.STANDALONE_JIWOO_ID:'onyeu');
- const job={id:'pending',character_id:characterId,kind:'reply',lease:'lease',payload:{messages:[{role:'user',content:latest}],attachedPhotoId:attachment?'pending':undefined},context:{messages:[...preceding,{id:'pending',role:'user',content:latest,ts:Date.parse(now)}],memory:''},activity};
+ const job={id:'pending',character_id:characterId,kind:characterOverride?.jobKind||'reply',lease:'lease',payload:{messages:[{role:'user',content:latest}],attachedPhotoId:attachment?'pending':undefined},context:{messages:[...preceding,{id:'pending',role:'user',content:latest,ts:Date.parse(now)}],memory:''},activity};
  const mocks={
   './project-reply':{projectReply:async text=>text},
   './jiwoo-conversation-rules':jiwooRules,
@@ -346,4 +346,19 @@ test('Seonghyeon shares his own contextual album without Jiwoo settings or gener
  const refused=await prepare(null,null,false,draft,'사진은 보내지 마',undefined,photos,[],null,undefined,undefined,character);
  assert.equal(refused.calls.at(-1).data.albumPhotoId,undefined);
  assert.equal(refused.calls.at(-1).data.photo,null);
+});
+
+
+test('Seonghyeon replies without artificial waiting even when the model requests a delay or an activity exists',async()=>{
+ const character={id:characterModes.SEONGHYEON_ID,name:'성현'};
+ for(const delay of [0,15,90,300]) {
+  const result=await prepare({reason:'샤워',until:'2026-11-14T03:00:00+09:00'},null,false,
+   {kind:'reply',text:'형아, 나 왔어.',scene:'',delaySeconds:delay},'성현아 뭐 해?',undefined,[],[],null,undefined,undefined,character);
+  assert.equal(result.calls.at(-1).action,'schedule');
+  assert.equal(result.calls.at(-1).data.delaySeconds,0);
+  assert.match(result.prompts[0],/문자 답장은 지금 보내/);
+  assert.doesNotMatch(result.prompts[0],/문자 전용 예시|넘겨온 대화 맥락/);
+ }
+ const returned=await prepare(null,null,false,{kind:'reply',text:'다 씻고 왔어.',scene:''},'기다릴게',undefined,[],[],null,undefined,undefined,{...character,jobKind:'return'});
+ assert.equal(returned.calls.at(-1).data.delaySeconds,8);
 });
