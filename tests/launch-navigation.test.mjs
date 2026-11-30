@@ -22,7 +22,7 @@ function harness(search,authenticated=false,characters=[],cached=[],hidden=false
   window:{location:{search},caches:{open:async()=>cache},history:{replaceState:(state,_,url)=>routes.push({state,url})},addEventListener:(name,fn)=>listeners[name]=fn,removeEventListener:()=>{}},
   navigator:{serviceWorker:{addEventListener:(_,fn)=>listeners.message=fn,removeEventListener:()=>{}}},
   document:{hidden,addEventListener:(_,fn)=>listeners.visibility=fn,removeEventListener:()=>{}},
-  setNotificationVisible:value=>context.notificationVisible=value,switchChatMode:()=>{},setPendingConversation:value=>context.pendingConversation=value,setView:value=>context.view=value,setSettingsOpen:()=>{},setPhotoPreview:value=>context.photoPreview=value,
+  setNotificationVisible:value=>context.notificationVisible=value,switchChatMode:()=>{},setPendingConversation:value=>context.pendingConversation=value,setView:value=>context.view=value,setSettingsOpen:()=>{},setGroupRoomId:value=>context.groupRoomId=value,setProfileCharacter:value=>context.profileCharacter=value,setPhotoPreview:value=>context.photoPreview=value,
   openConversation:value=>opened.push(value)};
  function run(effect){return vm.runInNewContext(ts.transpileModule(`(${effect})()`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);}
  run(startup);return {context,listeners,routes,opened,deliver:()=>run(delivery)};
@@ -92,4 +92,12 @@ test('worker persists the exact clicked character before trying to foreground th
  await pending;
  assert.equal(actions[0],id);
  assert.match(actions[1],new RegExp('character='+id+'&tap='));
+});
+
+test('an explicit group link opens its room and backgrounding returns to the list',()=>{
+ const app=harness('?room='+id,true,[{id}]);
+ assert.equal(app.context.groupRoomId,id);assert.equal(app.context.view,'chat');
+ assert.equal(app.routes.at(-1).state.characterLive,'group');
+ app.context.document.hidden=true;app.listeners.visibility();
+ assert.equal(app.context.groupRoomId,null);assert.equal(app.context.view,'list');
 });

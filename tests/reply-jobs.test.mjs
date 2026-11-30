@@ -295,7 +295,8 @@ test('organic album matching recognizes conversational tags and requires a concr
 
 test('proactive photo selection attaches through the existing texting workflow only when permitted',async()=>{
  const run=async(canText,choice,content)=>{
-  const now='2026-11-14T02:00:00+09:00';
+  const now='2026-11-14T20:00:00+09:00';
+  class FixedDate extends Date { constructor(...args){ super(...(args.length ? args : [now])); } }
   const claim={lease:'lease',now,settings:{...jiwooPreferences.defaultJiwooPreferences,conversationRules:{common:'공통 선톡 수정',proactive:'선톡 반응 수정'}},canCall:true,canText,prompt:'지우',messages:[{role:'user',content,ts:Date.parse(now)}],calls:[]};
   const actions=[];
   const dependencies={
@@ -311,7 +312,7 @@ test('proactive photo selection attaches through the existing texting workflow o
   const exports={};
   const source=fs.readFileSync(new URL('../lib/dokyeong/jiwoo-proactive.ts',import.meta.url),'utf8');
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
-   {exports,require:name=>{assert.ok(dependencies[name],name);return dependencies[name];},AbortSignal,console});
+   {exports,require:name=>{assert.ok(dependencies[name],name);return dependencies[name];},AbortSignal,console,Date:FixedDate});
   await exports.runJiwooProactive();
   return actions.at(-1).data;
  };

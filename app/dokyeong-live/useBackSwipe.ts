@@ -25,7 +25,7 @@ export function useBackSwipe(surface:RefObject<HTMLElement|null>,onBack:()=>bool
   const touchEnd=(event:TouchEvent)=>{
    const origin=start;cancel();const touch=event.changedTouches[0];
    if(navigating||!origin||!touch||touch.clientX-origin.x<=95||Math.abs(touch.clientY-origin.y)>=55)return;
-   if(window.history.state?.characterLive==='chat'){navigating=true;if(latestBack.current()===false)navigating=false;}
+   if(['chat','group'].includes(window.history.state?.characterLive)){navigating=true;if(latestBack.current()===false)navigating=false;}
   };
   element.addEventListener('touchstart',touchStart,{passive:false});
   element.addEventListener('touchmove',touchMove,{passive:true});

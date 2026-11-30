@@ -8,6 +8,9 @@ import LiveTools from "./LiveTools";
 import LiveModelEditor from "./LiveModelEditor";
 import {useImageJobs,ImageJobTray} from "./useImageJobs";
 import CharacterAvatar from "./CharacterAvatar";
+import ProfilePhotoDialog, {type ProfileCharacter} from "./ProfilePhotoDialog";
+import GroupChat, {GroupCreator,useGroupRooms} from "./GroupChat";
+import groupStyles from "./group-chat.module.css";
 import CallStage from "./CallStage";
 import { monologueContext } from "@/lib/dokyeong/call-monologue";
 import { selectMutedAudioTurn } from "@/lib/dokyeong/audio-monologue";
@@ -201,6 +204,10 @@ export default function DokyeongLive() {
   const [chatMode, setChatMode] = useState<ChatMode>("text");
   const [view, setView] = useState<AppView>("list");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileCharacter,setProfileCharacter]=useState<ProfileCharacter|null>(null);
+  const [groupRoomId,setGroupRoomId]=useState<string|null>(null);
+  const [groupCreateOpen,setGroupCreateOpen]=useState(false);
+  const groupRooms=useGroupRooms(!!status?.authenticated);
   const [listSearchOpen, setListSearchOpen] = useState(false);
   const [listQuery, setListQuery] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -246,18 +253,18 @@ export default function DokyeongLive() {
   const attachedImage = draftPhoto?.characterId === characterId ? draftPhoto.image : undefined;
   const standaloneJiwoo = isStandaloneJiwoo(characterId);
   const [resetting, setResetting] = useState(false);
-  const companion=useCompanion(!!status?.authenticated,characterId,view,phase!=="off"||startingCall||!!acceptedCall,()=>{void sharedHistory.synchronize().catch(()=>{});},messages.at(-1)?.ts||0);
+  const companion=useCompanion(!!status?.authenticated,characterId,groupRoomId?"list":view,phase!=="off"||startingCall||!!acceptedCall,()=>{void sharedHistory.synchronize().catch(()=>{});},messages.at(-1)?.ts||0);
   const hasMessageSession=Object.values(companion.state.characters).some(c=>c.session?.status==='active');
   const lastChatMessage = messages.at(-1);
   const waitingForJiwoo = standaloneJiwoo && view === "chat" && chatMode === "text" &&
     lastChatMessage?.role === "user" && Date.now() - (lastChatMessage.ts ?? 0) < 90_000;
   const sharedHistory = useSharedHistory(characters, !!status?.authenticated,hasMessageSession?1000:waitingForJiwoo?1250:5000);
-  const imageJobs=useImageJobs(characterId,!!status?.authenticated && view === "chat",()=>{void sharedHistory.synchronize().catch(()=>{});},(sharedHistory.histories[characterId]||[]).reduce((latest,message)=>message.role==='user'?Math.max(latest,message.ts||0):latest,0));
+  const imageJobs=useImageJobs(characterId,!!status?.authenticated && view === "chat" && !groupRoomId,()=>{void sharedHistory.synchronize().catch(()=>{});},(sharedHistory.histories[characterId]||[]).reduce((latest,message)=>message.role==='user'?Math.max(latest,message.ts||0):latest,0));
   const [pendingConversation, setPendingConversation] = useState<string | null>(null);
   const [notificationVisible, setNotificationVisible] = useState(true);
   const latestNotificationTap = useRef({ id: "", time: 0 });
   const swipeSurface=useRef<HTMLElement|null>(null);
-  useBackSwipe(swipeSurface,goBack,view==='chat');
+  useBackSwipe(swipeSurface,goBack,view==='chat'&&!groupRoomId);
   const historyReady = sharedHistory.ready && !!sharedHistory.histories[characterId];
   const [availableVoices, setAvailableVoices] = useState<LiveVoice[]>([]);
   const [voiceId, setVoiceId] = useState("");
@@ -297,7 +304,7 @@ export default function DokyeongLive() {
   const loudRef = useRef(0);
   const lastInputAtRef = useRef(0);
   const wakeLockRef = useRef<WakeLockHandle | null>(null);
-  const chatScroll = useChatScroll(view === "chat", characterId, historyReady, messages, partial);
+  const chatScroll = useChatScroll(view === "chat" && !groupRoomId, characterId, historyReady, messages, partial);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const editImageRef=useRef<string|undefined>(undefined);
   const draftInputRef = useRef<HTMLInputElement | null>(null);
@@ -1220,12 +1227,17 @@ export default function DokyeongLive() {
     else stopAudio();
   }
   function openConversation(nextId: string) {
+    setGroupRoomId(null);
     if (!characters.some(item => item.id === nextId)) return;
     switchCharacter(nextId);setSettingsOpen(false);
     const url=`/dokyeong-live?character=${encodeURIComponent(nextId)}`;
     if(window.history.state?.characterLive==="chat")window.history.replaceState({characterLive:"chat",characterId:nextId},"",url);
     else window.history.pushState({characterLive:"chat",characterId:nextId},"",url);
     setView("chat");
+  }
+  function openGroupConversation(id:string) {
+    endCall();switchChatMode("text");setSettingsOpen(false);setGroupCreateOpen(false);setGroupRoomId(id);setView("chat");
+    window.history.pushState({characterLive:"group",roomId:id},"",`/dokyeong-live?room=${id}`);
   }
   function answerIncomingCall(id: string, context: AudioContext | null) {
     incomingCall.dismiss(id);
@@ -1254,12 +1266,14 @@ export default function DokyeongLive() {
   }, [acceptedCall, view, standaloneJiwoo, chatMode, historyReady, resetting]);
 
   function goBack(){
+    if(profileCharacter){setProfileCharacter(null);return false;}
+    if(groupCreateOpen){setGroupCreateOpen(false);return false;}
     const viewer = photoViewerRef.current;
     if (viewer?.open) { viewer.close(); return false; }
     if(settingsOpen){setSettingsOpen(false);return false;}
     endCall();setSettingsOpen(false);
-    if(window.history.state?.characterLive==="chat"){window.history.back();return true;}
-    setView("list");return false;
+    if(["chat","group"].includes(window.history.state?.characterLive)){setGroupRoomId(null);window.history.back();return true;}
+    setGroupRoomId(null);setView("list");return false;
   }
   useEffect(() => {
     let active = true;
@@ -1295,7 +1309,9 @@ export default function DokyeongLive() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("notification") === "1") queueConversation(params.get("character"), params.get("tap"));
     // Consume notification intent once. Previous chat URLs/history are not launch intent.
-    window.history.replaceState({characterLive:"list"},"","/dokyeong-live");
+    const groupLaunch=params.get("room");
+    if(groupLaunch&&/^[a-f0-9-]{36}$/i.test(groupLaunch)){setGroupRoomId(groupLaunch);setView("chat");window.history.replaceState({characterLive:"group",roomId:groupLaunch},"",`/dokyeong-live?room=${groupLaunch}`);}
+    else window.history.replaceState({characterLive:"list"},"","/dokyeong-live");
     const open = (event: MessageEvent) => {
       if (event.data?.type === "OPEN_CHARACTER") queueConversation(event.data.characterId, event.data.tap);
     };
@@ -1304,7 +1320,7 @@ export default function DokyeongLive() {
       if (!document.hidden) {
         void recoverNotification();
       } else if (!running.current) {
-        setView("list"); setSettingsOpen(false); setPhotoPreview(null);
+        setView("list"); setGroupRoomId(null); setProfileCharacter(null); setSettingsOpen(false); setPhotoPreview(null);
         window.history.replaceState({characterLive:"list"},"","/dokyeong-live");
       }
     };
@@ -1337,6 +1353,8 @@ export default function DokyeongLive() {
     const pop=(event:PopStateEvent)=>{
       photoViewerRef.current?.close();
       endCall();setSettingsOpen(false);
+      if(event.state?.characterLive==="group"){setGroupRoomId(event.state.roomId);setView("chat");return;}
+      setGroupRoomId(null);setProfileCharacter(null);
       if(event.state?.characterLive==="chat"){
         const id=event.state.characterId;const next=characters.find(c=>c.id===id);
         if(next){characterIdRef.current=id;setCharacterId(id);messageRef.current=sharedHistory.histories[id]||[];setMessages(messageRef.current);loadCharacterVoice(next);}
@@ -1409,7 +1427,7 @@ export default function DokyeongLive() {
 
   useEffect(()=>{
     const nav=navigator as Navigator & {setAppBadge?:(count:number)=>Promise<void>;clearAppBadge?:()=>Promise<void>};
-    const unread=Object.entries(sharedHistory.histories).reduce((count,[id,history])=>count+history.filter(m=>m.role==='assistant'&&(m.ts||0)>(companion.state.characters[id]?.seenAt||0)&&!(view==='chat'&&id===characterId&&!document.hidden)).length,0);
+    const unread=Object.entries(sharedHistory.histories).reduce((count,[id,history])=>count+history.filter(m=>m.role==='assistant'&&(m.ts||0)>(companion.state.characters[id]?.seenAt||0)&&!(view==='chat'&&!groupRoomId&&id===characterId&&!document.hidden)).length,0);
     if(unread)void nav.setAppBadge?.(unread).catch(()=>{});else void nav.clearAppBadge?.().catch(()=>{});
   },[sharedHistory.histories,companion.state.characters,view,characterId]);
 
@@ -1452,6 +1470,8 @@ export default function DokyeongLive() {
       ? <p className={styles.incomingCallNotice} role="status">{incomingCall.notice}</p>
       : null;
 
+  if(groupRoomId&&view==="chat"&&status?.authenticated)return <GroupChat key={groupRoomId} roomId={groupRoomId} characters={characters} onBack={goBack} onChanged={()=>void groupRooms.refresh()}/>;
+
   if ((view === "list" || !activeCharacter) && status?.authenticated !== false) {
     const unreadCount = (id: string) => {
       const seenAt = companion.state.characters[id]?.seenAt ?? 0;
@@ -1474,7 +1494,7 @@ export default function DokyeongLive() {
               <button onClick={() => { setListSearchOpen((open) => !open); if (listSearchOpen) setListQuery(""); }} aria-label="채팅 검색">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
               </button>
-              <button onClick={() => { const first = characters[0]; if (first) openConversation(first.id); }} aria-label="새 채팅">
+              <button onClick={() => setGroupCreateOpen(true)} aria-label="단체 대화 만들기">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6l-4.5 3v-3H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z"/><path d="M15.5 3v5M13 5.5h5"/></svg>
               </button>
               <button onClick={() => { const current = activeCharacter || characters[0]; if (current) { openConversation(current.id); setSettingsOpen(true); } }} aria-label="설정">
@@ -1497,6 +1517,14 @@ export default function DokyeongLive() {
         </header>
 
         <section className={styles.chatList}>
+          {chatFilter==="all"&&<>
+            <div className={groupStyles.listTools}><strong>단체 대화</strong><button type="button" onClick={()=>setGroupCreateOpen(true)}>새 단체방</button></div>
+            {groupRooms.rooms.filter(room=>room.name.toLowerCase().includes(query)).map(room=><button key={room.id} className={styles.chatListRow} onClick={()=>openGroupConversation(room.id)}>
+              <span className={groupStyles.groupAvatar} aria-hidden="true">♧</span><span className={styles.listCopy}><strong>{room.name} <small>· 캐릭터 {room.participantIds.length}명</small></strong><small>{room.lastMessage||"초대한 캐릭터들과 대화를 시작해."}</small></span>
+              <span className={styles.listMeta}><time>{formatListTime(room.lastTs||undefined)}</time></span>
+            </button>)}
+            {groupRooms.error&&<p className={groupStyles.hint} style={{padding:'0 18px'}}>{groupRooms.error}</p>}
+          </>}
           {listItems.map(({item, unread}) => {
             const preview = chatPreviews[item.id];
             const avatar = avatarFor(item);
@@ -1512,6 +1540,7 @@ export default function DokyeongLive() {
           {!listItems.length && <div className={styles.listEmpty}>{error || (!characters.length ? "대화목록을 불러오고 있어." : query ? "검색 결과가 없어." : chatFilter === "unread" ? "안 읽은 대화가 없어." : chatFilter === "calls" ? "이 기기에서 연결한 통화가 없어." : "대화 목록이 비어 있어.")}</div>}
         </section>
       </div>
+      {groupCreateOpen&&<GroupCreator characters={characters} onClose={()=>setGroupCreateOpen(false)} onCreated={room=>{void groupRooms.refresh();openGroupConversation(room.id);}}/>}
     </main>;
   }
 
@@ -1522,6 +1551,7 @@ export default function DokyeongLive() {
         <button className={styles.backButton} onClick={goBack} aria-label="채팅 목록">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" /></svg>
         </button>
+        <button type="button" className={groupStyles.headerAvatar} aria-label={`${activeName} 프로필 크게 보기`} onClick={()=>setProfileCharacter(activeCharacter)}><CharacterAvatar name={activeName} src={activeAvatar}/></button>
         <button className={styles.headerTitle} onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen}>
           <strong>{activeName}</strong>
         </button>
@@ -1541,6 +1571,7 @@ export default function DokyeongLive() {
       {settingsOpen && <div className={styles.panelBackdrop} onClick={() => setSettingsOpen(false)}>
         <section className={styles.settingsPanel} onClick={(event) => event.stopPropagation()}>
         <button className={styles.panelClose} onClick={() => setSettingsOpen(false)} aria-label="설정 닫기">×</button>
+          <button type="button" className={styles.newChatButton} onClick={()=>{setSettingsOpen(false);setGroupCreateOpen(true);}}>캐릭터 초대해 단체 대화 만들기</button>
         <div className={styles.settingRow}>
           <label htmlFor="character-live-select">캐릭터</label>
           <select id="character-live-select" value={characterId} onChange={(e)=>switchCharacter(e.target.value)}>
@@ -1598,7 +1629,7 @@ export default function DokyeongLive() {
 
         {status?.authenticated && showMessages && messages.slice(-1000).map((message, index) => message.role === "assistant"
           ? <div id={"message-"+message.id} key={message.id || index} className={styles.assistantRow}>
-              <div className={styles.messageAvatar}><CharacterAvatar name={activeName} src={activeAvatar}/></div>
+              <button type="button" className={`${styles.messageAvatar} ${groupStyles.avatarButton}`} aria-label={`${activeName} 프로필 크게 보기`} onClick={()=>setProfileCharacter(activeCharacter)}><CharacterAvatar name={activeName} src={activeAvatar}/></button>
               <div className={styles.messageColumn}>
                 <span className={styles.senderName}>{activeName}</span>
                 <div className={styles.bubbleLine}>
@@ -1627,7 +1658,7 @@ export default function DokyeongLive() {
             </div>)}
 
         {status?.authenticated && showMessages && partial && <div className={styles.assistantRow}>
-          <div className={styles.messageAvatar}><CharacterAvatar name={activeName} src={activeAvatar}/></div>
+          <button type="button" className={`${styles.messageAvatar} ${groupStyles.avatarButton}`} aria-label={`${activeName} 프로필 크게 보기`} onClick={()=>setProfileCharacter(activeCharacter)}><CharacterAvatar name={activeName} src={activeAvatar}/></button>
           <div className={styles.messageColumn}>
             <span className={styles.senderName}>{activeName}</span>
             <div className={styles.bubbleLine}><div className={[styles.bubble, styles.assistantBubble].join(" ")}>{partial}<span className={styles.cursor}>▋</span></div></div>
@@ -1635,7 +1666,7 @@ export default function DokyeongLive() {
         </div>}
 
         {status?.authenticated && !partial && phase === "thinking" && <div className={styles.assistantRow}>
-          <div className={styles.messageAvatar}><CharacterAvatar name={activeName} src={activeAvatar}/></div>
+          <button type="button" className={`${styles.messageAvatar} ${groupStyles.avatarButton}`} aria-label={`${activeName} 프로필 크게 보기`} onClick={()=>setProfileCharacter(activeCharacter)}><CharacterAvatar name={activeName} src={activeAvatar}/></button>
           <div className={styles.messageColumn}>
             <span className={styles.senderName}>{activeName}</span>
             <div className={[styles.bubble, styles.assistantBubble, styles.typingBubble].join(" ")}>{generatingPhoto ? <span role="status">사진을 만들고 있어…</span> : <><i></i><i></i><i></i></>}</div>
@@ -1715,6 +1746,8 @@ export default function DokyeongLive() {
       />}
 
     </div>
+    <ProfilePhotoDialog character={profileCharacter} onClose={()=>setProfileCharacter(null)}/>
+    {groupCreateOpen&&<GroupCreator characters={characters} initialIds={[characterId]} onClose={()=>setGroupCreateOpen(false)} onCreated={room=>{void groupRooms.refresh();openGroupConversation(room.id);}}/>}
     <dialog ref={photoViewerRef} className={styles.photoViewer} aria-label="채팅 사진"
       onClose={(event) => { if (!event.currentTarget.open) setPhotoPreview(null); }}>
       <header className={styles.photoViewerToolbar}>

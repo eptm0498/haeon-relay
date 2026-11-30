@@ -17,12 +17,12 @@ function defaultAvatar(name: string) {
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 
-export default function CharacterAvatar({ name, src, alt = "" }: {
-  name: string; src?: string | null; alt?: string;
+export default function CharacterAvatar({ name, src, alt = "", fit = "cover" }: {
+  name: string; src?: string | null; alt?: string; fit?: "cover"|"contain";
 }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const photo = src && src !== failedSource ? src : defaultAvatar(name);
   return <img src={photo} alt={alt} draggable={false}
-    style={{width:"100%", height:"100%", objectFit:"cover", display:"block"}}
+    style={{width:"100%", height:"100%", objectFit:fit, display:"block"}}
     onError={() => { if (src) setFailedSource(src); }}/>;
 }

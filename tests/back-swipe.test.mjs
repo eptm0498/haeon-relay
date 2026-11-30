@@ -55,5 +55,12 @@ test('list view has no custom back and listeners are removed on leaving chat',()
  const g=gestures({chat:false});g.fire('touchstart');g.fire('touchend',140);assert.equal(g.backs,0);
  g.cleanup();assert.equal(g.events.size,0);assert.equal(g.windowEvents.size,0);
  const page=fs.readFileSync(new URL('../app/dokyeong-live/page.tsx',import.meta.url),'utf8');
- assert.doesNotMatch(page,/onTouchEnd=/);assert.match(page,/useBackSwipe\(swipeSurface,goBack,view==='chat'\)/);
+ assert.doesNotMatch(page,/onTouchEnd=/);assert.match(page,/useBackSwipe\(swipeSurface,goBack,view==='chat'&&!groupRoomId\)/);
+});
+
+test('group chat uses one back navigation and can close its settings without a second native swipe',()=>{
+ const g=gestures();g.window.history.state={characterLive:'group'};
+ assert.equal(g.fire('touchstart').defaultPrevented,true);
+ g.fire('touchend',140);g.fire('touchend',140);
+ assert.equal(g.backs,1);
 });
