@@ -6,7 +6,7 @@ export function retryAllowed(name: string, body: object) {
   if (name === 'live_data_work') return ['versions','settings','archive','search','memory'].includes(action || '');
   if (name === 'live_companion_work') return ['status','presence'].includes(action || '');
   if (name === 'live_model_settings_work' || name === 'live_jiwoo_preferences') return action === 'read';
-  if (name === 'live_append_jiwoo_text' || name === 'live_request_jiwoo_call') return true;
+  if (name === 'live_append_jiwoo_text' || name === 'live_append_immediate_text' || name === 'live_request_jiwoo_call') return true;
   if (name === 'live_reply_work') return action === 'enqueue';
   return false; // Never blindly retry leases, resets, paid generations or unknown mutations.
 }
@@ -14,9 +14,11 @@ export function retryAllowed(name: string, body: object) {
 export async function rpcTransport<T>(endpoint: string, key: string, name: string, body: object, timeout: number, signal?: AbortSignal): Promise<T> {
   const started = Date.now();
   const attempts = retryAllowed(name, body) ? 2 : 1;
+  const budget = Math.max(1, Math.round(timeout));
+  const deadline = started + budget;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const timeoutSignal = AbortSignal.timeout(Math.max(10000, timeout));
+      const timeoutSignal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
       const response = await fetch(endpoint + name, {
         method: 'POST',
         headers: {apikey:key, Authorization:`Bearer ${key}`, 'Content-Type':'application/json'},
@@ -33,7 +35,7 @@ export async function rpcTransport<T>(endpoint: string, key: string, name: strin
       if (signal?.aborted) throw cause;
       const error = cause as {name?:string;status?:number;code?:string};
       const transient = error.name === 'TimeoutError' || error.name === 'TypeError' || [429,502,503,504].includes(error.status || 0);
-      if (transient && attempt + 1 < attempts) {
+      if (transient && attempt + 1 < attempts && deadline - Date.now() > 400) {
         await new Promise(resolve => setTimeout(resolve, 350));
         continue;
       }

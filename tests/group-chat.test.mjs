@@ -13,7 +13,7 @@ function compile(path,dependencies,extra={}) {
  const exports={};
  const source=fs.readFileSync(new URL(path,import.meta.url),'utf8');
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
-  {exports,require:name=>{assert.ok(dependencies[name],name);return dependencies[name];},console:{warn(){}},Intl,Response,...extra});
+  {exports,require:name=>{assert.ok(dependencies[name],name);return dependencies[name];},console:{info(){},warn(){}},Intl,Response,...extra});
  return exports;
 }
 test('group settings require multiple distinct characters and bounded silence budgets',()=>{
@@ -27,14 +27,14 @@ test('one group turn cannot contain another character or the user speaking',()=>
  for(const text of ['내 생각은 이래.\n지우: 맞아.','도혁: 좋아.','*고개를 끄덕인다* 안녕.',''])assert.throws(()=>groups.groupDialogue(text,'성현',['지우','성현']));
 });
 test('each group speaker receives only their own saved persona and rules',async()=>{
- const claims=[a,b].map((speakerId,i)=>({room,lease:'lease-'+i,epoch:'round',speakerId,messages:[{id:'prior',role:'assistant',speakerId:i?a:b,speakerName:i?'지우':'성현',content:'오늘 저녁 뭐 먹었어?',ts:1}]}));
- const prompts=[],actions=[],samples=[];
+ const claims=[a,b].map((speakerId,i)=>({room:{...room,mode:'voice'},lease:'lease-'+i,epoch:'round',speakerId,messages:[{id:'prior',role:'assistant',speakerId:i?a:b,speakerName:i?'지우':'성현',content:'오늘 저녁 뭐 먹었어?',ts:1}]}));
+ const prompts=[],actions=[],samples=[],modelsUsed=[];
  const own={[a]:'PRIVATE-JIWOO-PERSONA',[b]:'PRIVATE-SEONGHYEON-PERSONA'};
  const modules={
   './memory':{serverRpc:async(_,body)=>{actions.push(body);if(body.action==='claim')return claims.shift()||null;return {...room,active:body.data.speakerId===a};}},
   './characters':{readLiveCharacter:async id=>({id,name:id===a?'지우':'성현',prompt:own[id]}),listPublicCharacters:async()=>[{id:a,name:'지우'},{id:b,name:'성현'}]},
-  './gemini-json':{geminiJson:async prompt=>{prompts.push(prompt);return {text:'나는 집에서 먹었어.'};}},
-  './model-settings':{liveModelOverrides:async()=>({textModel:'configured-model'})},
+  './gemini-json':{geminiJson:async (prompt,_schema,_signal,_image,options)=>{prompts.push(prompt);modelsUsed.push(options.model);return {text:'나는 집에서 먹었어.'};}},
+  './model-settings':{liveModelOverrides:async()=>({textModel:'configured-model',voiceModel:'configured-voice-model'})},
   './time-context':{currentTimeContext:()=>''},
   './samples':{relatedSampleContext:async(_,id)=>{samples.push(id);return 'OWN-SAMPLES-'+id;}},
   './character-modes':modes,'./jiwoo-settings':{readJiwooPreferences:async()=>({saved:true})},
@@ -45,7 +45,7 @@ test('each group speaker receives only their own saved persona and rules',async(
  assert.ok(prompts[0].includes(own[a]));assert.ok(!prompts[0].includes(own[b]));
  assert.ok(prompts[1].includes(own[b]));assert.ok(!prompts[1].includes(own[a]));
  assert.ok(prompts[0].includes('JIWOO-ONLY-RULE'));assert.ok(!prompts[1].includes('JIWOO-ONLY-RULE'));
- assert.deepEqual(samples,[a,b]);
+ assert.deepEqual(samples,[a,b]);assert.deepEqual(modelsUsed,['configured-voice-model','configured-voice-model']);
  assert.ok(prompts.every(p=>p.includes('개인 대화방의 비공개 대화')));
  assert.deepEqual(actions.filter(x=>x.action==='commit').map(x=>x.data.speakerId),[a,b]);
 });

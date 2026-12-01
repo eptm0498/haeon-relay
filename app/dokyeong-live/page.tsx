@@ -224,9 +224,9 @@ export default function DokyeongLive() {
   const companion=useCompanion(!!status?.authenticated,characterId,groupRoomId?"list":view,phase!=="off"||startingCall||!!acceptedCall,()=>{void sharedHistory.synchronize().catch(()=>{});},messages.at(-1)?.ts||0);
   const hasMessageSession=Object.values(companion.state.characters).some(c=>c.session?.status==='active');
   const lastChatMessage = messages.at(-1);
-  const waitingForJiwoo = standaloneJiwoo && view === "chat" && chatMode === "text" &&
-    lastChatMessage?.role === "user" && Date.now() - (lastChatMessage.ts ?? 0) < 90_000;
-  const sharedHistory = useSharedHistory(characters, !!status?.authenticated,hasMessageSession?1000:waitingForJiwoo?1250:5000);
+  const waitingForReply = !!characterId && !groupRoomId && view === "chat" && chatMode === "text" &&
+    lastChatMessage?.role === "user" && Date.now() - (lastChatMessage.ts ?? 0) < 300_000;
+  const sharedHistory = useSharedHistory(characters, !!status?.authenticated,hasMessageSession?1000:waitingForReply?1000:5000);
   const imageJobs=useImageJobs(characterId,!!status?.authenticated && view === "chat" && !groupRoomId,()=>{void sharedHistory.synchronize().catch(()=>{});},(sharedHistory.histories[characterId]||[]).reduce((latest,message)=>message.role==='user'?Math.max(latest,message.ts||0):latest,0));
   const [pendingConversation, setPendingConversation] = useState<string | null>(null);
   const [notificationVisible, setNotificationVisible] = useState(true);

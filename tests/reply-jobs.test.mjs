@@ -50,7 +50,7 @@ async function prepare(activity, model=null, jiwoo=false, draft={}, latest='뭐 
  const exports={};
  class FixedDate extends Date { constructor(...args){ super(...(args.length ? args : [now])); } }
  const source=fs.readFileSync(new URL('../lib/dokyeong/reply-jobs.ts',import.meta.url),'utf8');
- vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:name=>{assert.ok(mocks[name],name);return mocks[name];},console:{warn:(...args)=>warnings.push(args)},Date:FixedDate,setTimeout});
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:name=>{assert.ok(mocks[name],name);return mocks[name];},console:{info(){},warn:(...args)=>warnings.push(args)},Date:FixedDate,setTimeout});
  const result=await exports.prepareReply('pending');return {result,calls,prompts,models,warnings,images};
 }
 
@@ -59,7 +59,7 @@ test('idle characters with null or missing activity still generate and schedule 
   const outcome=await prepare(activity);
   assert.equal(outcome.prompts.length,1,'must reach generation instead of failing before it');
   assert.equal(outcome.calls.at(-1).action,'schedule');
-  assert.equal(outcome.result.delaySeconds,8);assert.equal(outcome.warnings.length,0);
+  assert.equal(outcome.result.delaySeconds,0);assert.equal(outcome.warnings.length,0);
  }
 });
 test('existing activity is preserved in reply context',async()=>{

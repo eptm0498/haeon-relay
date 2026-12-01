@@ -2,7 +2,7 @@ import {jiwooRule} from "./jiwoo-conversation-rules";
 import {projectReply} from './project-reply';
 import {projectContext} from './project-context';
 import {dialogueOnly,isProjectCharacter} from './project-dialogue';
-import {hasPhotoAlbum,isStandaloneJiwoo,usesImmediateTextReplies,jiwooSceneSystemPrompt,jiwooSpokenText} from './character-modes';
+import {hasPhotoAlbum,isStandaloneJiwoo,jiwooSceneSystemPrompt,jiwooSpokenText} from './character-modes';
 import {serverRpc,transcript,updateMemory,type StoredMessage} from './memory';
 import {readLiveCharacter} from './characters';
 import {geminiJson} from './gemini-json';
@@ -28,15 +28,16 @@ export async function queueReply(characterId:string,requestId:string,payload:Rep
  return serverRpc('live_reply_work',{action:'enqueue',target_character:characterId,target_job:requestId,data:{...payload,urgent:urgentMessage(payload.messages?.at(-1)?.content||'')}});
 }
 export async function deliverReplies(){
- const result=await serverRpc<{count:number;photos:string[];characters:string[]}>('live_reply_work',{action:'deliver'});
+ const result=await serverRpc<{count:number;photos:string[];characters:string[];pendingId?:string|null}>('live_reply_work',{action:'deliver'});
  return result;
 }
 export async function prepareReply(id?:string){
+ const started=Date.now();let contextReady=started,draftReady=started;
  const job=await serverRpc<ReplyJob|null>('live_reply_work',{action:'claim',target_job:id||null});if(!job)return null;
  try{
-  const character=await readLiveCharacter(job.character_id);if(!character)throw Error('Missing character');
+  const [character,models]=await Promise.all([readLiveCharacter(job.character_id),liveModelOverrides()]);if(!character)throw Error('Missing character');
   const jiwoo=isStandaloneJiwoo(character.id);
-  const immediateText=usesImmediateTextReplies(character.id)&&job.kind==='reply';
+  const immediateText=job.kind==='reply';
   const albumEnabled=hasPhotoAlbum(character.id);
   const messages=job.context.messages;
   const latest=[...messages].reverse().find(m=>m.role==='user')?.content||'';
@@ -85,9 +86,10 @@ export async function prepareReply(id?:string){
     "형이 뭐 하는지, 뭘 입었는지, 지금 어떤 모습인지 묻는 경우에도 최근 대화에서 모습을 보고 싶어 하는 뜻이면 사진을 적극적으로 함께 보내. 사진 요청은 말로 수락하는 것만으로 끝내지 마. '사진 찍어줘', '셀카 찍어봐'도 새로 찍으라는 명시가 없으면 사진첩 우선이야. 먼저 맞는 사진첩 후보를 골라 kind=album으로 답하고, 후보가 없을 때만 kind=photo로 생성해. 현재 일상 장면을 사진으로 보여주기로 판단했다면 kind=reply여도 scene에 구체적인 장소·복장·행동을 남겨. 일상 사진에 요청하지 않은 노출이나 성적 연출을 추가하지 마. 단순한 안부나 위치 질문만으로 매번 생성하지 마.\n" : "";
   const jiwooContext=preferences?jiwooRule(preferences,"text")+jiwooScheduleContext(now,preferences)+(preferences.chatPrompt?`\n[지우 문자 채팅 추가 지침]\n${preferences.chatPrompt}\n`:''):'';
   const prompt=character.prompt+sleep+samples+project+(jiwoo?"":photoRequestPrompt(character.name))+(linked?"":currentTimeContext(now,job.character_id))+jiwooContext+callContext+(jiwoo?jiwooRule(preferences,"style"):"")+(immediateText ? "\n문자 답장은 지금 보내. delaySeconds는 0으로 해.\n" : timingPrompt)+`\n[누적 기억]\n${job.context.memory||'(없음)'}\n[최근 대화의 실제 시각]\n${transcript(messages,job.character_id)}\n[캐릭터의 행동]\n${job.activity?.reason||'(정해진 행동 없음)'}; 완료 예정 ${job.activity?.until||'(없음)'}\n[이번 연락 종류]\n${job.kind==='return'?'약속한 행동이 끝나서 돌아오는 연락':'사용자가 보낸 최근 메시지들에 답장'}\n${photoPrompt}${jiwoo?jiwooSceneSystemPrompt(messages):''}${freshPhotoRequested?'\n[새 사진 우선] 형이 새로 찍거나 생성한 사진을 명시적으로 요청했어. 기존 사진첩 선택(kind=album)을 하지 말고, 가능한 사진이면 GPT 생성용 kind=photo를 반환해.\n':''} 보통 반말 1~3문장, 500자 이내.`;
-  const {textModel:model}=await liveModelOverrides();
+  const {textModel:model}=models;contextReady=Date.now();
   const kinds=albumEnabled?['reply','skip',...(canCall?['call']:[]),...(album.scenes.length||album.home.length?['album']:[]),...(canGenerate?['photo']:[])]:['reply','photo','skip'];
   const result:Draft=lock.reply?{kind:'reply',text:lock.reply,scene:'',delaySeconds:0,awaySeconds:0,activity:''}:await geminiJson<Draft>((jiwoo?redactLockText(prompt+handoffContext):prompt+handoffContext)+attachmentPrompt+generationPrompt+lock.context+(jiwoo?"\n"+jiwooRule(preferences,"common"):""),{type:'OBJECT',properties:{lockAction:{type:'STRING',enum:['none','disclose']},kind:{type:'STRING',enum:kinds},text:{type:'STRING'},scene:{type:'STRING'},delaySeconds:{type:'INTEGER'},awaySeconds:{type:'INTEGER'},activity:{type:'STRING'}},required:['kind','text','scene','delaySeconds','awaySeconds','activity']},undefined,incomingImage,{model,temperature:samples?0.85:undefined});
+  draftReady=Date.now();
   if(jiwoo&&!lock.reply&&(result.lockAction==='disclose'||/\[LOCK_CODE\]/.test(result.text))) {
    lock=await jiwooLockTurn({characterId:character.id,eventId:job.id,timestamp:messages.findLast(m=>m.role==='user')?.ts||Date.now(),epoch:job.epoch,text:'이번 잠금 비밀번호 알려줘'});
    if(lock.reply){result.kind='reply';result.text=lock.reply;result.scene='';}
@@ -143,9 +145,11 @@ export async function prepareReply(id?:string){
     ...(lock.sessionId?{jiwooLockSession:lock.sessionId}:{}),
     lease:job.lease,text:responseText,...plan,...(callNow?{callNow:true}:{}),...(albumPhotoId?{albumPhotoId}:{}),photo:photoRequest,
   }});
+  console.info('LIVE_REPLY_TIMING',{characterId:character.id,jobId:job.id,contextMs:contextReady-started,draftMs:draftReady-contextReady,finishMs:Date.now()-draftReady,totalMs:Date.now()-started,model:model||'default'});
   return plan;
- }catch{
-  await serverRpc('live_reply_work',{action:'fail',target_job:job.id,data:{lease:job.lease}});console.warn('LIVE_REPLY_RETRY',job.id);return null;
+ }catch(error){
+  const retrySeconds=typeof (error as {retryAfterSeconds?:unknown})?.retryAfterSeconds==='number'?(error as {retryAfterSeconds:number}).retryAfterSeconds:undefined;
+  await serverRpc('live_reply_work',{action:'fail',target_job:job.id,data:{lease:job.lease,...(retrySeconds?{retrySeconds}:{})}});console.warn('LIVE_REPLY_RETRY',{jobId:job.id,elapsedMs:Date.now()-started,reason:error instanceof Error?error.name:'unknown'});return null;
  }
 }
 export async function runReplyWorker(id?:string){
