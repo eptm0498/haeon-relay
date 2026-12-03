@@ -20,7 +20,8 @@ export function callScenePrompt(photos: CallPhoto[], current: string | null, con
   if (!photos.length && !homePhoto) return "";
   const active = photos.findIndex(photo => photo.id === current) + 1;
   const options = photos.map((photo, index) => ({ number: index + 1, situation: photo.situation, tags: contextual ? photo.tags : undefined }));
-  const subject = characterName === "성현" ? "성현이" : `${characterName}가`;
+  const last = characterName.charCodeAt(characterName.length - 1);
+  const subject = characterName + (last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 ? "이" : "가");
   const homePrompt = homePhoto
     ? `\n${subject} 지금 자기 집에 있는 게 분명하고 특정 옷이나 행동으로 정해진 장면이 없을 때, 집 일상 사진으로 처음 바꾸려면 [CALL_SCENE:HOME]을 써. 앱이 집 일상 사진 중 무작위로 한 장을 보여줘. 같은 집 장면이 이어지면 현재 사진을 유지해. 형의 집이나 과거·미래 이야기에 HOME을 쓰지 마.`
     : "";

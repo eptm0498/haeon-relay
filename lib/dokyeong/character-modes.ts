@@ -2,8 +2,12 @@
 export const STANDALONE_JIWOO_ID = "8bda7b48-b3bc-4c8e-900b-7b92b04fe21c";
 export const SEONGHYEON_ID = "55af4088-3e3c-4da8-a45a-1f6bbb69c57f";
 
+export const SUHYEONG_ID = "389109d9-8c5f-43f0-8cc3-3b08bf106926";
+
+const photoAlbumCharacters = new Set([STANDALONE_JIWOO_ID, SEONGHYEON_ID, SUHYEONG_ID]);
+
 export function hasPhotoAlbum(id?: string | null) {
-  return isStandaloneJiwoo(id) || id?.toLowerCase() === SEONGHYEON_ID;
+  return !!id && photoAlbumCharacters.has(id.toLowerCase());
 }
 
 export function usesImmediateTextReplies(id?: string | null) {
