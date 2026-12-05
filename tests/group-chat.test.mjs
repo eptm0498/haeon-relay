@@ -118,7 +118,7 @@ test('group image requests can select an own-album photo, or queue a new photo w
   const modules={
    './memory':{serverRpc:async(_,body)=>{if(body.action==='claim'){if(claimed)return null;claimed=true;return {room,lease:'lease',epoch:'epoch',speakerId:b,messages:[{id:'user',role:'user',speakerName:'도혁',content:fresh?'성현아 새로 셀카 생성해서 보내줘.':'성현아 운동 끝나고 찍은 셀카 보내줘.',ts:1}]};}writes.push(body);return {...room,active:false};}},
    './characters':{readLiveCharacter:async()=>({id:b,name:'성현',prompt:'성현 설정'}),listPublicCharacters:async()=>[{id:a,name:'지우'},{id:b,name:'성현'}]},
-   './gemini-json':{geminiJson:async prompt=>{assert.ok(prompt.includes('단체방 사진 기능'));return {text:'오늘 운동 좀 열심히 했어.',kind:fresh?'photo':'album',selection:'1',scene:'체육복을 입고 농구 뒤 셀카'};}},
+   './gemini-json':{geminiJson:async (prompt,schema)=>{if(!schema.properties.kind){assert.ok(prompt.includes('운동 끝 셀카'));return {selection:'1'};}assert.ok(prompt.includes('단체방 사진 기능'));return {text:'오늘 운동 좀 열심히 했어.',kind:fresh?'photo':'album',selection:'1',scene:'체육복을 입고 농구 뒤 셀카'};}},
    './model-settings':{liveModelOverrides:async()=>({})},'./time-context':{currentTimeContext:()=>''},'./samples':{relatedSampleContext:async()=>''},
    './character-modes':modes,'./jiwoo-settings':{},'./jiwoo-conversation-rules':{},'./group-chat':groups,'./call-photos':{readCallPhotos:async()=>[{id:photoId,situation:'운동 끝 셀카',tags:['농구','운동 끝','체육복','셀카','휴식'],useFor:'both'}]},'./jiwoo-album':album,'./photo-intent':intent,
   };

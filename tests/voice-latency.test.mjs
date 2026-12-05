@@ -163,10 +163,10 @@ test('spoken photo requests recover omitted tools and still prefer a matching al
  for(const albumSelection of ['1','']){
   const f=fixture({standaloneJiwoo:true,wantVoice:false,photos:[{id,situation:'집에서 티셔츠를 입고 책 읽는 셀카',tags:['독서'],useFor:'both'}],albumSelection,messages:[{role:'assistant',content:'집에서 책 읽는 중이야.'},{role:'user',content:'셀카 찍어줘'}]});
   f.contextReady();await tick();f.gates.headers.resolve(new Response(f.upstream));const response=await f.pending;
-  assert.ok(f.modelBody.tools);f.frame('책 읽고 있었어, 형.');f.input.close();
+  assert.ok(f.modelBody.tools);f.frame('[CALL_SCENE:1]\n책 읽고 있었어, 형.');f.input.close();
   const events=(await response.text()).trim().split('\n').map(JSON.parse);
   if(albumSelection){assert.ok(events.some(e=>e.type==='jiwoo_photo'&&e.id===id));assert.ok(!events.some(e=>e.type==='photo'));}
-  else{const photo=events.find(e=>e.type==='photo');assert.ok(photo);assert.match(photo.scene,/책 읽는 중/);}
+  else{assert.ok(!events.some(e=>e.type==='jiwoo_photo'));const photo=events.find(e=>e.type==='photo');assert.ok(photo);assert.match(photo.scene,/책 읽는 중/);}
  }
 });
 

@@ -1,4 +1,10 @@
-export function declinesPhoto(value:string) { return /(보내지\s*(마|말)|보여주지\s*(마|말)|찍지\s*(마|말)|만들지\s*(마|말)|그리지\s*(마|말)|생성하지\s*(마|말)|(?:보내|보여|찍|만들|생성).{0,12}(?:게\s*아니|것.*아니|적\s*없|아니라)|필요\s*없)/u.test(value); }
+export function declinesPhoto(value: string) {
+ // "그 사진은 보내지 말고 새로 찍어줘" cancels the old choice, not the replacement.
+ const lastClause=value.split(/(?:말고|대신)\s*/u).at(-1) ?? value;
+ const replacement=lastClause!==value && /(?:새로|다시|다른|새\s*사진).{0,28}(?:찍어|생성해|만들어|보여|보내)\s*(?:줘|주라|줄래|주세요)[.!?~\s]*$/u.test(lastClause);
+ const target=replacement?lastClause:value;
+ return /(보내지\s*(마|말)|보여주지\s*(마|말)|찍지\s*(마|말)|만들지\s*(마|말)|그리지\s*(마|말)|생성하지\s*(마|말)|(?:보내|보여|찍|만들|생성).{0,12}(?:게\s*아니|것.*아니|적\s*없|아니라)|필요\s*없)/u.test(target);
+}
 
 // Recognize visual requests without treating body-part mentions as sexual intent.
 export function ordinaryBodyPhotoRequest(text:string) {
@@ -40,6 +46,13 @@ export function photoRequestPrompt(characterName:string) {
  if(characterName!=='두리')return intent;
  return intent+DURI_ORDINARY_PHOTO_PREFERENCE;
 }
+export type ConversationPhotoIntent = "none" | "request" | "fresh" | "declined";
+export const conversationPhotoPrompt = `
+photoIntent에는 마지막 사용자 발화가 현재 화자에게 요청한 일을 먼저 분류해.
+request는 사진을 받으려는 뜻이야. "그 차림으로 한 컷만", "그럼 보여줘", "궁금한데 나도 볼래"처럼 생략된 대상은 바로 앞 대화에서 찾아. 사진이나 셀카를 제안한 직후의 수락도 포함해.
+그냥 "사진 만들어줘"는 request야. fresh는 "새로 찍어줘", "직접 생성해줘", 첨부 사진 수정처럼 새 촬영·생성 자체를 지정한 경우야. 사진 기능에 대한 질문, 첨부한 사진 감상, 방법이나 링크 요청, 혼잣말, 다른 사람에게 한 요청은 none이야. 사용자가 취소했거나 이 요청을 실제로 거절해야 하면 declined야. 사진첩에 맞는 장면이 없는 것은 거절 사유가 아니야.
+`;
+
 // Only an explicit demand for a new capture/generation overrides album reuse.
 // A mere photo mention, refusal, or a description of an old photo is not enough.
 export function wantsFreshPhoto(text: string, context = "") {
@@ -48,7 +61,7 @@ export function wantsFreshPhoto(text: string, context = "") {
  // Requests to retrieve a previously taken photo are album requests, even if sent right now.
  if (/(?:예전에|옛날에|전에|지난번에|이미|기존에|저장해둔|사진첩|앨범).{0,24}(?:찍은|찍었던|사진|셀카).{0,30}(?:보내|보여)/u.test(value) &&
      !/(?:새로|새롭게|새로운|다시\s*찍|지금\s*찍|직접\s*찍|새\s*사진)/u.test(value)) return false;
- const fresh = /(?:새로|새로운|새롭게|다시|지금|방금|즉석에서).{0,30}?(?:찍|촬영|생성|만들|그려)|(?:생성해|생성해서|그려|만들어서).{0,20}(?:줘|보내|보여)|(?:사진|셀카|이미지).{0,20}(?:생성|만들어|그려)|(?:사진첩|앨범|기존\s*사진).{0,12}(?:말고|대신).{0,20}(?:찍|새|생성)/u.test(value);
+ const fresh = /(?:새로|새로운|새롭게|다시|지금|방금|즉석에서).{0,30}?(?:찍|촬영|생성|만들|그려)|(?:생성해|생성해서|그려).{0,20}(?:줘|보내|보여)|(?:사진|셀카|이미지).{0,20}(?:생성|그려)|(?:사진첩|앨범|기존\s*사진).{0,12}(?:말고|대신).{0,20}(?:찍|새|생성)/u.test(value);
  const action = /(?:찍어|찍어서|촬영|생성|만들|그려|보내|보여|줘|줄래|주라|주세요)/u.test(value);
  const picture = /(?:사진|셀카|이미지|포토|촬영|찍|생성)/u.test(value) || /(?:사진|셀카|이미지|찍)/u.test(context);
  return fresh && action && picture;
@@ -58,7 +71,12 @@ export function wantsFreshPhoto(text: string, context = "") {
 export function wantsPhoto(text: string, context = "") {
   const value = text.replace(/\s+/g, " ").trim();
   if (declinesPhoto(value)) return false;
+  if (/(?:사진|셀카|이미지).{0,20}(?:만드는|생성하는|찍는|보내는)\s*(?:방법|법)|(?:사진|셀카|이미지).{0,16}(?:만들|생성|찍|보내).{0,8}(?:몇\s*(?:번|회)|한도|비용|요금)/u.test(value)) return false;
+  if (/(?:사진|셀카|이미지).{0,30}(?:보내|보여|찍어|만들어)\s*(?:줘서|준\s*거|준\s*사진).{0,16}(?:고마워|고맙다|감사해|예쁘다|멋지다)[.!~\s]*$/u.test(value)) return false;
   if (wantsFreshPhoto(value, context)) return true;
+  if (/(?:한\s*컷|인증샷|착샷|전신샷|셀피).{0,16}(?:찍어|보여|보내|부탁|줘)|(?:한\s*컷|인증샷|착샷|전신샷)(?:만|\s*좀)[.!?~\s]*$/u.test(value)) return true;
+  if (/^(?:(?:응|웅|그럼|그러면|나도|한\s*번|좀|그거|그것도)\s*[,!~]?\s*)*(?:보여\s*(?:줘|주라|줄래|봐)|볼래|보고\s*싶어)[.!?~\s]*$/u.test(value) &&
+      /사진|셀카|옷차림|입었|입고|차림|포즈|얼굴|모습|풍경|착장|코디|한\s*컷/u.test(context.split('\n').slice(-2).join(' '))) return true;
   if (/^(?:사진|셀카)(?:\s*(?:좀|한\s*장|하나))*[.!?~\s]*$/u.test(value)) return true;
   if (/^(?:(?:지우야|야|응|그럼|그러면|한번|한 번|좀)\s*)*(?:찍어|찍어서\s*보내)(?:줘|주라|줄래|봐|봐봐|주세요|라|라니까)?[.!?~\s]*$/u.test(value)) return true;
   if (/(?:지금\s*)?(?:네|너|니|지우)?\s*(?:모습|얼굴|표정|옷차림|입은\s*옷).{0,20}(?:보여|보고\s*싶|볼\s*수|인증)/u.test(value)) return true;
@@ -70,7 +88,7 @@ export function wantsPhoto(text: string, context = "") {
   }
   if (/(사진|셀카|이미지|그림|찍)/u.test(context) && !/(보내지\s*마|안\s*보내|필요\s*없|됐어)/u.test(value) &&
       /^(?:응|웅|엉|어|좋아|그래|ㅇㅇ)?[, .!]*?(?:보내\s*(?:줘|봐|라)|보여\s*(?:줘|봐|주라)|찍어줘|하나\s*더|한\s*장\s*더|다시\s*찍|그렇게\s*(찍|보내)|그거\s*(보내|보여))/u.test(value)) return true;
-  if (/(?:사진|셀카|이미지).{0,30}(?:보내줄까|보여줄까|찍어줄까|보내줄게|보여줄게)/u.test(context) && /^(?:응|웅|엉|어|좋아|그래|ㅇㅇ|보고\s*싶어|궁금해)[.!?~\s]*$/u.test(value)) return true;
+  if (/(?:사진|셀카|이미지).{0,30}(?:보내줄까|보여줄까|찍어줄까|보내줄게|보여줄게)/u.test(context.trim().split("\n").at(-1) || "") && /^(?:응|웅|엉|어|좋아|그래|ㅇㅇ|보고\s*싶어|궁금해)[.!?~\s]*$/u.test(value)) return true;
   if (/(?:사진|셀카|모습|옷|포즈|얼굴)/u.test(context)&&/^(?:(?:응|그럼|나도|좀)\s*)*(?:보여봐|보여주라|보자|구경\s*좀|한\s*장\s*더)[.!?~\s]*$/u.test(value))return true;
   return /(?:generate|create|send|show|draw|make).{0,80}(?:photo|selfie|picture|image)/i.test(value) && !/\b(?:don't|do not|never)\b/i.test(value);
 }

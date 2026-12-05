@@ -86,3 +86,16 @@ test('short activity questions retain a recent photo request but cancellations e
  assert.equal(contextualPhotoRequest('뭐 하고 있어?',photoIntentContext(history)),false);
  for(const request of ['지우야 찍어봐','야 찍어','셀카 찍어줘','한 장 찍어줘','셀카 좀','뭐 하고 있는지 보여줘'])assert.equal(wantsPhoto(request),true,request);
 });
+
+test('short visual follow-ups distinguish a described look from ordinary conversation',()=>{
+ assert.ok(wantsPhoto('그럼 보여줘','오늘은 빨간 코트 입었어.'));
+ assert.ok(wantsPhoto('그 차림으로 한 컷만'));
+ assert.ok(wantsPhoto('카페 사진 만들어줘'));
+ assert.equal(wantsFreshPhoto('카페 사진 만들어줘'),false);
+ assert.ok(wantsFreshPhoto('기존 사진은 보내지 말고 새로 찍어줘'));
+ assert.equal(wantsPhoto('응','셀카 보내줄까?\n아니 그 얘기 말고 오늘 밥 먹었어?'),false);
+ assert.equal(wantsPhoto('사진 보내줘서 고마워'),false);
+ assert.equal(wantsPhoto('그럼 보여줘','문제 풀이를 다시 적었어.'),false);
+ assert.equal(wantsPhoto('사진 만드는 방법 좀 알려줘'),false);
+ assert.equal(wantsPhoto('사진 생성 한도가 몇 번이야?'),false);
+});

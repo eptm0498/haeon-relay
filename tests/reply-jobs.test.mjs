@@ -137,7 +137,7 @@ test('Jiwoo schedules a chat-enabled album photo through the ordinary reply with
   {id:'office-chat',situation:'시청 사무실 셀카',tags:['회사'],useFor:'both'},
   {id:'other-chat',situation:'저녁 러닝',tags:['러닝'],useFor:'chat'},
  ];
- const draft={kind:'album',scene:'1',text:'앨범에 있길래 골랐어.'};
+ const draft={kind:'album',albumSelection:'1',scene:'1',text:'앨범에 있길래 골랐어.'};
  const outcome=await prepare(null,null,true,draft,'시청 사무실에서 찍은 셀카 보내줘',undefined,photos);
  assert.match(outcome.prompts[0],/시청 사무실 셀카/);
  assert.doesNotMatch(outcome.prompts[0],/잠옷 셀카/);
@@ -268,7 +268,7 @@ test('Jiwoo can share any of the ten home photos and prefers photos absent from 
   assert.equal(jiwooAlbum.chooseAlbumPhoto(candidates,'home',[],()=>(index+0.5)/10),home[index].id);
  }
  assert.equal(jiwooAlbum.chooseAlbumPhoto(candidates,'home',home.slice(0,9).map(photo=>photo.id),()=>0),home[9].id);
- const draft={kind:'album',scene:'home',text:'형, 집에서 이러고 지내.'};
+ const draft={kind:'album',albumSelection:'2,3',scene:'home',text:'형, 집에서 이러고 지내.'};
  const preceding=[{role:'assistant',content:'나 지금 집에서 쉬는데.',ts:Date.parse('2026-11-14T01:59:00+09:00')}];
  const outcome=await prepare(null,null,true,draft,'사진 한 장 보내줘',undefined,photos,preceding);
  assert.match(outcome.prompts[0],/지우가 지금 자기 집에 있는 게 분명하고/);
@@ -332,8 +332,8 @@ test('proactive photo selection attaches through the existing texting workflow o
 test('Seonghyeon shares his own contextual album without Jiwoo settings or generating an existing photo',async()=>{
  const character={id:characterModes.SEONGHYEON_ID,name:'성현'};
  const photos=[{id:'basketball',situation:'성인 대학생 성현이 농구 후 쉬는 사진',tags:['농구','운동 끝','땀','셀카','휴식'],useFor:'both'}];
- const draft={kind:'album',text:'농구 끝나고 잠깐 쉬는 중이야.',scene:'1'};
- for(const latest of ['농구하는 사진 보여줘','농구 끝났어?']) {
+ const draft={kind:'album',albumSelection:'1',text:'농구 끝나고 잠깐 쉬는 중이야.',scene:'1'};
+ for(const latest of ['농구 끝나고 쉬는 사진 보여줘','농구 끝났어?']) {
   const result=await prepare(null,null,false,draft,latest,undefined,photos,[],null,undefined,undefined,character);
   assert.equal(result.calls.at(-1).action,'schedule');
   assert.equal(result.calls.at(-1).data.albumPhotoId,'basketball');
@@ -362,4 +362,30 @@ test('Seonghyeon replies without artificial waiting even when the model requests
  }
  const returned=await prepare(null,null,false,{kind:'reply',text:'다 씻고 왔어.',scene:''},'기다릴게',undefined,[],[],null,undefined,undefined,{...character,jobKind:'return'});
  assert.equal(returned.calls.at(-1).data.delaySeconds,8);
+});
+
+test('Suhyeong resolves implied photo requests against the actual scene before choosing an album or generation',async()=>{
+ const character={id:characterModes.SUHYEONG_ID,name:'수형'};
+ const catalog=[{id:'coffee',situation:'카페에서 커피를 마시는 셀카',tags:['카페','커피','셀카'],useFor:'both'}];
+ const prior=[{role:'assistant',content:'카페 앞에 빨간 우산 들고 서 있어.',ts:Date.parse('2026-11-14T01:59:00+09:00')}];
+ const turn=(draft,text)=>prepare(null,null,false,draft,text,undefined,catalog,prior,null,undefined,undefined,character);
+ for(const text of ['그럼 보여줘','나도 그 장면 구경할래']) {
+  const mismatch=await turn({photoIntent:'request',kind:'album',scene:'1',text:'여기야.',albumSelection:''},text);
+  assert.equal(mismatch.calls.at(-1).data.albumPhotoId,undefined);
+  assert.ok(mismatch.calls.at(-1).data.photo.context.includes('빨간 우산'));
+  assert.notEqual(mismatch.calls.at(-1).data.photo.scene,'1');
+ }
+ const fit=await turn({photoIntent:'request',kind:'reply',text:'커피 마실 때 찍은 거야.',albumSelection:'1'},'아까 커피 마실 때 모습도 궁금하네');
+ assert.equal(fit.calls.at(-1).data.albumPhotoId,'coffee');
+ assert.equal(fit.calls.at(-1).data.photo,null);
+ const fresh=await turn({photoIntent:'fresh',kind:'reply',text:'응.',scene:'카페 앞 빨간 우산'},'같은 데서 각도만 바꿔서 한 컷');
+ assert.equal(fresh.prompts.length,1);
+ assert.ok(fresh.calls.at(-1).data.photo);
+ const plain=await turn({photoIntent:'none',kind:'reply',text:'우산이 있어서 괜찮아.'},'비 많이 와?');
+ assert.equal(plain.calls.at(-1).data.photo,null);
+});
+test('full-size albums allow confirmed selections after the 99th candidate',()=>{
+ const scenes=Array.from({length:250},(_,i)=>({id:String(i+1)}));
+ assert.equal(jiwooAlbum.chooseAlbumPhoto({scenes,home:[]},'199',[]),'199');
+ assert.equal(jiwooAlbum.chooseAlbumPhoto({scenes,home:[]},'251',[]),undefined);
 });
