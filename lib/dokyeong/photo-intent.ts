@@ -7,6 +7,8 @@ function photoTarget(text: string) {
 
 export function declinesPhoto(value: string) {
  const target = photoTarget(value);
+ if (target !== value && /(?:문서|파일|링크|주소|계약서|영수증|시간표)(?:를|을|만|은|는)?\s*(?:보내|보여)/u.test(target)
+     && !/(?:사진|이미지|찍어)/u.test(target)) return true;
  return /(보내지\s*(마|말)|보여주지\s*(마|말)|찍지\s*(마|말)|만들지\s*(마|말)|그리지\s*(마|말)|생성하지\s*(마|말)|(?:보내|보여|찍|만들|생성).{0,12}(?:게\s*아니|것.*아니|적\s*없|아니라)|필요\s*없)/u.test(target);
 }
 
@@ -15,8 +17,12 @@ function discussesPhoto(text: string) {
  const value = photoTarget(text).replace(/[\sㅋㅎㅠㅜ~.!?…♡\p{Extended_Pictographic}\uFE0F]+$/gu, '').trim();
  if (!/(?:사진|셀카|이미지|한\s*장|찍어|보내줘서)/u.test(value)) return false;
  if (/(?:보내|보여|찍어|만들어|그려)\s*(?:줘|주라|줄래|주세요|봐)$|한\s*장\s*더$/u.test(value)) return false;
- return /(?:고마워|고맙다|고마웠어|감사해|잘\s*(?:봤어|봤다|받았어|받았다)|잘\s*보고\s*있어)(?:요|용)?$/u.test(value) ||
-   /(?:얼마(?:나|야|예요|에요|지)?|몇\s*(?:초|분|번|회|원)|비용|가격|요금|한도|시간|오래|돈).{0,16}(?:걸[리려릴]|들[어지까]|드[니는]|남[아았]|이야|야|인가|예요|있어|얼마|알려)|(?:얼마|몇\s*(?:초|분|번|회|원))(?:야|지|예요|인가요)?$|(?:만드는|생성하는|찍는|보내는)\s*(?:방법|법)/u.test(value);
+ const feedback = /(?:고마워|고맙다|고마웠어|감사해|잘\s*(?:봤어|봤다|받았어|받았다)|잘\s*보고\s*있어)(?:요|용)?$/u;
+ const reaction = /(?:보내준|찍어준|보여준|어제|방금).{0,30}(?:사진|셀카).{0,24}(?:예뻐|예쁘다|멋있다|멋지다|마음에\s*들어)(?:요)?$/u;
+ const costOrLimit = /(?:비용|가격|요금|한도|무료|유료)(?:은|는|이|가|도|야|인가|예요|인가요)?$|(?:얼마|몇\s*(?:초|분|번|회|원))(?:야|지|예요|인가요)?$/u;
+ const quantityQuestion = /(?:얼마|몇\s*(?:초|분|번|회|원)|비용|가격|요금|한도|시간|오래|돈).{0,16}(?:걸[리려릴]|들[어지까]|드[니는]|남[아았]|이야|인가|예요|있어|얼마|알려|어떻게\s*(?:돼|되))/u;
+ const howTo = /(?:만드는|생성하는|찍는|보내는)\s*(?:방법|법)/u;
+ return feedback.test(value) || reaction.test(value) || costOrLimit.test(value) || quantityQuestion.test(value) || howTo.test(value);
 }
 
 export function blocksPhoto(text: string) {

@@ -101,7 +101,7 @@ test('short visual follow-ups distinguish a described look from ordinary convers
 });
 
 test('photo discussion, requested replacements and standalone refusals take separate paths',()=>{
- for(const text of ['사진 보내줘서 고마워 ㅋㅋ','어제 보내준 사진 한 장은 잘 봤어','사진 생성하는 데 얼마나 걸려?','사진 한 장 만들어 달라면 얼마야?','사진 한 장 찍는데 비용이 얼마나 들어?']){
+ for(const text of ['사진 보내줘서 고마워 ㅋㅋ','어제 보내준 사진 한 장은 잘 봤어','사진 생성하는 데 얼마나 걸려?','사진 한 장 만들어 달라면 얼마야?','사진 한 장 찍는데 비용이 얼마나 들어?','사진 한 장 가격은?','사진 한 장 보내는 데 유료야?','어제 보내준 사진 한 장 마음에 들어']){
   assert.equal(wantsPhoto(text),false,text);
   assert.equal(wantsFreshPhoto(text),false,text);
  }
