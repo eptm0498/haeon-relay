@@ -159,3 +159,13 @@ test('group photo jobs use the shared image generator and archive metadata witho
  assert.equal(actions[1].data.album.tags.length,5);
  assert.equal(actions[1].data.image,image);
 });
+
+test('a failed voice line leaves its subtitle and plays the next speaker once',async()=>{
+ const {GroupVoiceQueue}=compile('../lib/dokyeong/group-voice-queue.ts',{}, {AbortController});
+ const spoken=[],failed=[];
+ const queue=new GroupVoiceQueue(async message=>{spoken.push(message.id);if(message.id==='one')throw Error('TTS unavailable');},message=>failed.push(message.id));
+ const messages=['one','two'].map(id=>({id,role:'assistant',speakerId:id,content:'목소리'}));
+ queue.begin([]);queue.enqueue(messages);queue.enqueue(messages);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(spoken,['one','two']);assert.deepEqual(failed,['one']);
+});

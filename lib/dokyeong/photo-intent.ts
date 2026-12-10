@@ -1,9 +1,26 @@
+// Resolve a replacement before looking for negative words in the discarded request.
+function photoTarget(text: string) {
+ const replacement = text.split(/(?:말고|대신|필요\s*없고|필요\s*없는데)\s*[,，]?\s*/u).at(-1) ?? text;
+ return replacement !== text && /(?:찍어|촬영해|생성해|그려|만들어|보여|보내|보고\s*싶|한\s*컷)/u.test(replacement)
+   ? replacement : text;
+}
+
 export function declinesPhoto(value: string) {
- // "그 사진은 보내지 말고 새로 찍어줘" cancels the old choice, not the replacement.
- const lastClause=value.split(/(?:말고|대신)\s*/u).at(-1) ?? value;
- const replacement=lastClause!==value && /(?:새로|다시|다른|새\s*사진).{0,28}(?:찍어|생성해|만들어|보여|보내)\s*(?:줘|주라|줄래|주세요)[.!?~\s]*$/u.test(lastClause);
- const target=replacement?lastClause:value;
+ const target = photoTarget(value);
  return /(보내지\s*(마|말)|보여주지\s*(마|말)|찍지\s*(마|말)|만들지\s*(마|말)|그리지\s*(마|말)|생성하지\s*(마|말)|(?:보내|보여|찍|만들|생성).{0,12}(?:게\s*아니|것.*아니|적\s*없|아니라)|필요\s*없)/u.test(target);
+}
+
+// These turns discuss a photo or the feature. They also veto a mistaken model tool call.
+function discussesPhoto(text: string) {
+ const value = photoTarget(text).replace(/[\sㅋㅎㅠㅜ~.!?…♡\p{Extended_Pictographic}\uFE0F]+$/gu, '').trim();
+ if (!/(?:사진|셀카|이미지|한\s*장|찍어|보내줘서)/u.test(value)) return false;
+ if (/(?:보내|보여|찍어|만들어|그려)\s*(?:줘|주라|줄래|주세요|봐)$|한\s*장\s*더$/u.test(value)) return false;
+ return /(?:고마워|고맙다|고마웠어|감사해|잘\s*(?:봤어|봤다|받았어|받았다)|잘\s*보고\s*있어)(?:요|용)?$/u.test(value) ||
+   /(?:얼마(?:나|야|예요|에요|지)?|몇\s*(?:초|분|번|회|원)|비용|가격|요금|한도|시간|오래|돈).{0,16}(?:걸[리려릴]|들[어지까]|드[니는]|남[아았]|이야|야|인가|예요|있어|얼마|알려)|(?:얼마|몇\s*(?:초|분|번|회|원))(?:야|지|예요|인가요)?$|(?:만드는|생성하는|찍는|보내는)\s*(?:방법|법)/u.test(value);
+}
+
+export function blocksPhoto(text: string) {
+ return declinesPhoto(text) || discussesPhoto(text);
 }
 
 // Recognize visual requests without treating body-part mentions as sexual intent.
@@ -56,8 +73,8 @@ request는 사진을 받으려는 뜻이야. "그 차림으로 한 컷만", "그
 // Only an explicit demand for a new capture/generation overrides album reuse.
 // A mere photo mention, refusal, or a description of an old photo is not enough.
 export function wantsFreshPhoto(text: string, context = "") {
- const value = text.replace(/\s+/g, " ").trim();
- if (declinesPhoto(value)) return false;
+ const value = photoTarget(text).replace(/\s+/g, " ").trim();
+ if (blocksPhoto(text)) return false;
  // Requests to retrieve a previously taken photo are album requests, even if sent right now.
  if (/(?:예전에|옛날에|전에|지난번에|이미|기존에|저장해둔|사진첩|앨범).{0,24}(?:찍은|찍었던|사진|셀카).{0,30}(?:보내|보여)/u.test(value) &&
      !/(?:새로|새롭게|새로운|다시\s*찍|지금\s*찍|직접\s*찍|새\s*사진)/u.test(value)) return false;
@@ -69,8 +86,8 @@ export function wantsFreshPhoto(text: string, context = "") {
 
 // Shared by text and transcribed voice chat. Mentions alone are not requests.
 export function wantsPhoto(text: string, context = "") {
-  const value = text.replace(/\s+/g, " ").trim();
-  if (declinesPhoto(value)) return false;
+  const value = photoTarget(text).replace(/\s+/g, " ").trim();
+  if (blocksPhoto(text)) return false;
   if (/(?:사진|셀카|이미지).{0,20}(?:만드는|생성하는|찍는|보내는)\s*(?:방법|법)|(?:사진|셀카|이미지).{0,16}(?:만들|생성|찍|보내).{0,8}(?:몇\s*(?:번|회)|한도|비용|요금)/u.test(value)) return false;
   if (/(?:사진|셀카|이미지).{0,30}(?:보내|보여|찍어|만들어)\s*(?:줘서|준\s*거|준\s*사진).{0,16}(?:고마워|고맙다|감사해|예쁘다|멋지다)[.!~\s]*$/u.test(value)) return false;
   if (wantsFreshPhoto(value, context)) return true;
@@ -79,7 +96,7 @@ export function wantsPhoto(text: string, context = "") {
       /사진|셀카|옷차림|입었|입고|차림|포즈|얼굴|모습|풍경|착장|코디|한\s*컷/u.test(context.split('\n').slice(-2).join(' '))) return true;
   if (/^(?:사진|셀카)(?:\s*(?:좀|한\s*장|하나))*[.!?~\s]*$/u.test(value)) return true;
   if (/^(?:(?:지우야|야|응|그럼|그러면|한번|한 번|좀)\s*)*(?:찍어|찍어서\s*보내)(?:줘|주라|줄래|봐|봐봐|주세요|라|라니까)?[.!?~\s]*$/u.test(value)) return true;
-  if (/(?:지금\s*)?(?:네|너|니|지우)?\s*(?:모습|얼굴|표정|옷차림|입은\s*옷).{0,20}(?:보여|보고\s*싶|볼\s*수|인증)/u.test(value)) return true;
+  if (/(?:지금\s*)?(?:네|너|니|지우)?\s*(?:모습|얼굴|표정|옷차림|입은\s*옷|풍경|창밖).{0,20}(?:보여|보고\s*싶|볼\s*수|인증)/u.test(value)) return true;
   if (/(?:뭐\s*(?:하고|하는|입고|입었)|어떻게\s*입).{0,20}(?:보여|보고\s*싶)/u.test(value)) return true;
   if (ordinaryBodyPhotoRequest(value)) return true;
   if (/(사진|셀카|이미지|그림|포토|한\s*장)/u.test(value) &&
@@ -95,7 +112,7 @@ export function wantsPhoto(text: string, context = "") {
 
 // A cue permits a contextual photo decision; it never forces generation for a plain greeting.
 export function contextualPhotoCue(text:string) {
- return !declinesPhoto(text) && /(?:뭐\s*(?:해|하고|하는)|어디\s*(?:야|있)|무슨\s*옷|뭐\s*입|어떻게\s*(?:입|생겼)|지금\s*모습|얼굴\s*보고\s*싶)/u.test(text);
+ return !blocksPhoto(text) && /(?:뭐\s*(?:해|하고|하는)|어디\s*(?:야|있)|무슨\s*옷|뭐\s*입|어떻게\s*(?:입|생겼)|지금\s*모습|얼굴\s*보고\s*싶)/u.test(text);
 }
 
 // A short activity question continues a recent visual request, even without

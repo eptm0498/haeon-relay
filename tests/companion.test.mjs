@@ -99,3 +99,14 @@ test('short visual follow-ups distinguish a described look from ordinary convers
  assert.equal(wantsPhoto('사진 만드는 방법 좀 알려줘'),false);
  assert.equal(wantsPhoto('사진 생성 한도가 몇 번이야?'),false);
 });
+
+test('photo discussion, requested replacements and standalone refusals take separate paths',()=>{
+ for(const text of ['사진 보내줘서 고마워 ㅋㅋ','어제 보내준 사진 한 장은 잘 봤어','사진 생성하는 데 얼마나 걸려?','사진 한 장 만들어 달라면 얼마야?','사진 한 장 찍는데 비용이 얼마나 들어?']){
+  assert.equal(wantsPhoto(text),false,text);
+  assert.equal(wantsFreshPhoto(text),false,text);
+ }
+ for(const text of ['어제 사진은 보내지 말고 오늘 입은 옷 보여줘','커피 사진은 필요 없고 창밖 풍경 보여줘','사진 보내줘서 고마워. 한 장 더 보내줘']){
+  assert.equal(wantsPhoto(text),true,text);
+  assert.equal(wantsFreshPhoto(text),false,text);
+ }
+});

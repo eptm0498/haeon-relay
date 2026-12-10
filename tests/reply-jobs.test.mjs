@@ -216,7 +216,8 @@ test('capture requests search the album first and can recover a match outside th
   assert.equal(outcome.calls.at(-1).data.albumPhotoId,'portrait-25',request);
   assert.equal(outcome.calls.at(-1).data.photo,null);
   assert.doesNotMatch(outcome.prompts[0],/일상 셀카 후보 25/);
-  assert.match(outcome.prompts[1],/일상 셀카 후보 25/);
+  assert.doesNotMatch(outcome.prompts[1],/일상 셀카 후보 25/);
+  assert.match(outcome.prompts[2],/일상 셀카 후보 25/);
  }
  const fresh=await prepare(null,null,true,{...draft,kind:'album',scene:'1'},'지금 새로 셀카 찍어줘',undefined,photos);
  assert.equal(fresh.calls.at(-1).data.albumPhotoId,undefined);assert.ok(fresh.calls.at(-1).data.photo);
@@ -388,4 +389,15 @@ test('full-size albums allow confirmed selections after the 99th candidate',()=>
  const scenes=Array.from({length:250},(_,i)=>({id:String(i+1)}));
  assert.equal(jiwooAlbum.chooseAlbumPhoto({scenes,home:[]},'199',[]),'199');
  assert.equal(jiwooAlbum.chooseAlbumPhoto({scenes,home:[]},'251',[]),undefined);
+});
+
+test('photo feedback overrides a draft image tool and a close catalog match needs only the shortlist',async()=>{
+ const character={id:characterModes.SUHYEONG_ID,name:'수형'};
+ const photos=Array.from({length:25},(_,i)=>({id:String(i+1),situation:'카페 셀카 '+(i+1),tags:['카페'],useFor:'both'}));
+ const run=text=>prepare(null,null,false,{kind:'album',photoIntent:'request',text:'응 형.',scene:'1',albumSelection:'1'},text,undefined,photos,[],null,undefined,undefined,character);
+ for(const text of ['사진 보내줘서 고마워 ㅋㅋ','어제 보내준 사진 한 장은 잘 봤어','사진 생성하는 데 얼마나 걸려?']){
+  const outcome=await run(text);assert.equal(outcome.calls.at(-1).data.photo,null);assert.equal(outcome.calls.at(-1).data.albumPhotoId,undefined);
+ }
+ const match=await run('카페 셀카 보내줘');assert.equal(match.calls.at(-1).data.albumPhotoId,'1');assert.equal(match.prompts.length,2);
+ assert.doesNotMatch(match.prompts[1],/카페 셀카 25/);
 });

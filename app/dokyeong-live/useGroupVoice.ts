@@ -7,6 +7,7 @@ type Options={roomId:string;messages:GroupMessage[];conversationId?:string;onSen
 export function useGroupVoice(options:Options) {
  const latest=useRef(options);latest.current=options;
  const [active,setActive]=useState(false),[connecting,setConnecting]=useState(false),[muted,setMuted]=useState(false),[speaker,setSpeaker]=useState(''),[listening,setListening]=useState(false),[transcribing,setTranscribing]=useState(false);
+ const [captionIds,setCaptionIds]=useState<Set<string>>(()=>new Set());
  const state=useRef({active:false,muted:false,playing:false,recording:false,transcribing:false,attempt:0});
  const context=useRef<AudioContext|null>(null),stream=useRef<MediaStream|null>(null),mic=useRef<AudioNode|null>(null),processor=useRef<AudioWorkletNode|ScriptProcessorNode|null>(null);
  const request=useRef<AbortController|null>(null),queue=useRef<GroupVoiceQueue|null>(null),lastConversation=useRef(options.conversationId),cooldown=useRef(0);
@@ -16,7 +17,7 @@ export function useGroupVoice(options:Options) {
   queue.current?.cancel();request.current?.abort();request.current=null;
   processor.current?.disconnect();processor.current=null;mic.current?.disconnect();mic.current=null;
   stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;void context.current?.close().catch(()=>{});context.current=null;
-  setActive(false);setConnecting(false);setSpeaker('');setListening(false);setTranscribing(false);
+  setCaptionIds(new Set());setActive(false);setConnecting(false);setSpeaker('');setListening(false);setTranscribing(false);
   if(notify&&hadCall)void latest.current.onMode('text').catch(()=>{});
  },[]);
  if(!queue.current)queue.current=new GroupVoiceQueue(async(message,signal)=>{
@@ -41,7 +42,7 @@ export function useGroupVoice(options:Options) {
     if(signal.aborted){abort();return;}source.start();
    });
   }finally{state.current.playing=false;cooldown.current=state.current.recording?0:performance.now()+300;setSpeaker('');}
- },error=>{latest.current.onError(error instanceof Error?error.message:'목소리를 재생하지 못했어.');stop();});
+ },message=>setCaptionIds(previous=>new Set([...previous,message.id])));
  useEffect(()=>{if(state.current.active)queue.current?.enqueue(options.messages);},[options.messages]);
  useEffect(()=>{
   if(lastConversation.current&&lastConversation.current!==options.conversationId)queue.current?.begin(options.messages);
@@ -89,5 +90,5 @@ export function useGroupVoice(options:Options) {
   finally{if(attempt===state.current.attempt){state.current.transcribing=false;setTranscribing(false);}}
  }
  function toggleMute(){state.current.muted=!state.current.muted;setMuted(state.current.muted);if(state.current.muted)setListening(false);}
- return {active,connecting,muted,speaker,listening,transcribing,start,stop,toggleMute,interrupt:()=>queue.current?.cancel()};
+ return {active,connecting,captionIds,muted,speaker,listening,transcribing,start,stop,toggleMute,interrupt:()=>queue.current?.cancel()};
 }

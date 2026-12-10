@@ -6,7 +6,7 @@ export class GroupVoiceQueue {
   private controller:AbortController|null=null;
   private cycle=0;
   private running=false;
-  constructor(private readonly speak:(message:GroupMessage,signal:AbortSignal)=>Promise<void>,private readonly failed:(error:unknown)=>void=()=>{}){}
+  constructor(private readonly speak:(message:GroupMessage,signal:AbortSignal)=>Promise<void>,private readonly failed:(message:GroupMessage,error:unknown)=>void=()=>{}){}
   begin(history:GroupMessage[]) {this.cancel();this.seen=new Set(history.map(m=>m.id));}
   enqueue(messages:GroupMessage[]) {
     for(const message of messages) {
@@ -23,7 +23,7 @@ export class GroupVoiceQueue {
     try {
       while(cycle===this.cycle&&this.items.length) {
         const message=this.items.shift()!,controller=new AbortController();this.controller=controller;
-        try {await this.speak(message,controller.signal);}catch(error){if(!controller.signal.aborted){this.failed(error);this.items=[];break;}}
+        try {await this.speak(message,controller.signal);}catch(error){if(!controller.signal.aborted && cycle===this.cycle)this.failed(message,error);}
       }
     }finally{if(cycle===this.cycle){this.running=false;this.controller=null;}}
   }

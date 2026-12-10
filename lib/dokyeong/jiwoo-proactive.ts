@@ -2,7 +2,7 @@ import { jiwooRule } from "./jiwoo-conversation-rules";
 import { formatJiwooUserMessage, STANDALONE_JIWOO_ID } from "./character-modes";
 import { readCallPhotos } from "./call-photos";
 import { albumReplyPrompt, chooseAlbumPhoto, homeAlbumPhotos, matchingAlbumPhotos, recentAlbumContext } from "./jiwoo-album";
-import { declinesPhoto, photoReplyDeclines } from "./photo-intent";
+import { blocksPhoto, photoReplyDeclines } from "./photo-intent";
 import { geminiJson } from "./gemini-json";
 import { promisesIncomingCall } from "./incoming-call-intent";
 import { jiwooProactivePreferences, jiwooProactiveTextAllowedAt, jiwooScheduleContext, type JiwooPreferences } from "./jiwoo-preferences";
@@ -77,7 +77,7 @@ export async function runJiwooProactive() {
   try {
     const { recentPhotos, consecutivePhoto, recentMessages } = recentAlbumContext(claim.messages, new Date(claim.now));
     const latestUser = claim.messages.findLast(message => message.role === "user")?.content ?? "";
-    const canSendAlbum = claim.canText && !consecutivePhoto && recentMessages.length > 0 && !declinesPhoto(latestUser);
+    const canSendAlbum = claim.canText && !consecutivePhoto && recentMessages.length > 0 && !blocksPhoto(latestUser);
     const [{ textModel: model }, photos] = await Promise.all([
       liveModelOverrides(),
       canSendAlbum ? readCallPhotos(STANDALONE_JIWOO_ID).catch(() => []) : [],

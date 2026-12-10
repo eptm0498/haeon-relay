@@ -13,7 +13,7 @@ import {incomingCallContext} from './incoming-call';
 import {readJiwooPreferences} from './jiwoo-settings';
 import {currentTimeContext} from './time-context';
 import {relatedSampleContext} from './samples';
-import {declinesPhoto,photoIntentContext,conversationPhotoPrompt,type ConversationPhotoIntent,photoReplyDeclines,photoRequestPrompt,wantsPhoto,wantsFreshPhoto,contextualPhotoCue,contextualPhotoRequest} from './photo-intent';
+import {blocksPhoto,photoIntentContext,conversationPhotoPrompt,type ConversationPhotoIntent,photoReplyDeclines,photoRequestPrompt,wantsPhoto,wantsFreshPhoto,contextualPhotoCue,contextualPhotoRequest} from './photo-intent';
 import {readCallPhotos} from './call-photos';
 import {albumReplyPrompt,chooseAlbumPhoto,confirmedAlbumPhoto,homeAlbumPhotos,matchingAlbumPhotos,recentAlbumContext} from './jiwoo-album';
 import {jiwooHandoffContext} from './jiwoo-handoff';
@@ -50,7 +50,7 @@ export async function prepareReply(id?:string){
   const photoRequested=job.kind==='reply'&&asksForAnotherImage&&(wantsPhoto(spokenLatest,photoContext)||contextualPhotoRequest(spokenLatest,photoContext));
   const freshPhotoRequested=photoRequested&&wantsFreshPhoto(spokenLatest,photoContext);
   const canSendAlbum=albumEnabled&&job.kind==='reply'&&!freshPhotoRequested&&(photoRequested||
-    (!hasAttachment&&!consecutivePhoto&&recentMessages.length>0&&!declinesPhoto(latest)&&!urgentMessage(latest)));
+    (!hasAttachment&&!consecutivePhoto&&recentMessages.length>0&&!blocksPhoto(latest)&&!urgentMessage(latest)));
   const [samples, preferences, callContext, photos, handoffContext, attachment]=await Promise.all([
     relatedSampleContext(messages.slice(-16),character.id,character.name),
     jiwoo?readJiwooPreferences():null,
@@ -71,7 +71,7 @@ export async function prepareReply(id?:string){
   const incomingImage=attachedData ? {mimeType:attachedData[1],data:attachedData[2]} : job.payload.messages?.at(-1)?.image;
   if(job.payload.attachedPhotoId&&!incomingImage)throw Error('Missing attached photo');
   let lock=jiwoo&&job.kind==='reply'?await jiwooLockTurn({characterId:character.id,eventId:job.id,timestamp:messages.find(m=>m.id===job.id)?.ts||messages.findLast(m=>m.role==='user')?.ts||Date.now(),epoch:job.epoch,text:latest,context:transcript(messages.slice(-5,-1),character.id),image:incomingImage}):{context:''};
-  const canInterpretPhoto=immediateText&&!lock.reply&&!!spokenLatest.trim()&&!declinesPhoto(spokenLatest);
+  const canInterpretPhoto=immediateText&&!lock.reply&&!!spokenLatest.trim()&&!blocksPhoto(spokenLatest);
   const canGenerate=!lock.reply&&(photoRequested || albumEnabled&&job.kind==='reply'&&!hasAttachment&&contextualPhotoCue(spokenLatest)&&!urgentMessage(latest));
   const sleep=character.name==='도경'&&Number(job.payload.sleepModeUntil)>Date.now()?(job.payload.sleepModePrompt||''):'';
   const project=jiwoo?'':await projectContext(character,messages);
@@ -102,7 +102,7 @@ export async function prepareReply(id?:string){
   }
   if(typeof result.text!=='string'||!result.text.trim())throw Error('Invalid reply');
   if(jiwoo&&!lock.reply)result.text=guardLockReply(result.text,messages.slice(-5).map(m=>m.content).join('\n'));
-  const blocked=!!lock.reply||declinesPhoto(spokenLatest)||photoReplyDeclines(result.text)||result.photoIntent==='declined';
+  const blocked=!!lock.reply||blocksPhoto(spokenLatest)||photoReplyDeclines(result.text)||result.photoIntent==='declined';
   const requested=canInterpretPhoto&&!blocked&&(photoRequested||result.photoIntent==='request'||result.photoIntent==='fresh');
   const fresh=requested&&(freshPhotoRequested||result.photoIntent==='fresh');
   if(blocked)result.kind='reply';

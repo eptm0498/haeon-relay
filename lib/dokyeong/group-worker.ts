@@ -9,7 +9,7 @@ import {readJiwooPreferences} from './jiwoo-settings';
 import {jiwooRule} from './jiwoo-conversation-rules';
 import {readCallPhotos} from './call-photos';
 import {matchingAlbumPhotos,chooseAlbumPhoto,confirmedAlbumPhoto} from './jiwoo-album';
-import {conversationPhotoPrompt,type ConversationPhotoIntent,photoIntentContext,wantsPhoto,wantsFreshPhoto,declinesPhoto,photoReplyDeclines} from './photo-intent';
+import {conversationPhotoPrompt,type ConversationPhotoIntent,photoIntentContext,wantsPhoto,wantsFreshPhoto,blocksPhoto,photoReplyDeclines} from './photo-intent';
 import {groupConversationPrompt,groupDialogue,conciseGroupDialogue,isAutonomousGroupTurn,type GroupRoom,type GroupMessage,type GroupImage} from './group-chat';
 type Claim={room:GroupRoom;messages:GroupMessage[];lease:string;epoch:string;speakerId:string};
 export async function runGroupWorker(roomId?:string,maxTurns=2) {
@@ -53,7 +53,7 @@ ${fresh?'이번에는 새 사진 요청이므로 기존 사진첩을 고르지 �
         {type:'OBJECT',properties:{photoIntent:{type:'STRING',enum:['none','request','fresh','declined']},text:{type:'STRING'},kind:{type:'STRING',enum:['reply','album','photo']},selection:{type:'STRING'},scene:{type:'STRING'}},required:['photoIntent','text','kind','selection','scene']},undefined,inline?{mimeType:inline[1],data:inline[2]}:undefined,{model});
       let text=groupDialogue(result.text,character.name,roster.map(c=>c.name));
       if(isAutonomousGroupTurn(claim.messages))text=conciseGroupDialogue(text);
-      const allowed=!declinesPhoto(requestText)&&!photoReplyDeclines(text)&&result.photoIntent!=='declined';
+      const allowed=!blocksPhoto(requestText)&&!photoReplyDeclines(text)&&result.photoIntent!=='declined';
       const requested=forSpeaker&&(result.photoIntent==='request'||result.photoIntent==='fresh'||
         !lastUser?.hasImage&&wantsPhoto(requestText,previous));
       const mediaTurn=allowed&&(!replyingToUser||forSpeaker);

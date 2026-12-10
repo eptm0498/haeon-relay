@@ -6,7 +6,7 @@ import {useCompanion} from "./useCompanion";
 import {MessageSessionSettings} from "./MessageSessionSettings";
 import LiveTools from "./LiveTools";
 import LiveModelEditor from "./LiveModelEditor";
-import {useImageJobs,ImageJobTray} from "./useImageJobs";
+import {useImageJobs,ImageJobTray,ImageFailure} from "./useImageJobs";
 import CharacterAvatar from "./CharacterAvatar";
 import ProfilePhotoDialog, {type ProfileCharacter} from "./ProfilePhotoDialog";
 import GroupChat, {GroupCreator,useGroupRooms} from "./GroupChat";
@@ -227,7 +227,7 @@ export default function DokyeongLive() {
   const waitingForReply = !!characterId && !groupRoomId && view === "chat" && chatMode === "text" &&
     lastChatMessage?.role === "user" && Date.now() - (lastChatMessage.ts ?? 0) < 300_000;
   const sharedHistory = useSharedHistory(characters, !!status?.authenticated,hasMessageSession?1000:waitingForReply?1000:5000);
-  const imageJobs=useImageJobs(characterId,!!status?.authenticated && view === "chat" && !groupRoomId,()=>{void sharedHistory.synchronize().catch(()=>{});},(sharedHistory.histories[characterId]||[]).reduce((latest,message)=>message.role==='user'?Math.max(latest,message.ts||0):latest,0));
+  const imageJobs=useImageJobs(characterId,!!status?.authenticated && view === "chat" && !groupRoomId,()=>{void sharedHistory.synchronize().catch(()=>{});});
   const [pendingConversation, setPendingConversation] = useState<string | null>(null);
   const [notificationVisible, setNotificationVisible] = useState(true);
   const latestNotificationTap = useRef({ id: "", time: 0 });
@@ -1409,6 +1409,18 @@ export default function DokyeongLive() {
     void startCall();
   }
   const showMessages = !callOpen;
+  const renderedMessages = messages.slice(-1000);
+  const renderedIds = new Set(showMessages ? renderedMessages.map(message=>message.id) : []);
+  const failedByMessage = new Map<string,(typeof imageJobs.jobs)[number]>();
+  for (const job of imageJobs.jobs) {
+    if (job.status !== "failed") continue;
+    const anchor = [job.message_id, "reply:"+job.id, job.id].find(id=>id && renderedIds.has(id));
+    if (anchor) failedByMessage.set(anchor,job);
+  }
+  function photoFailure(id?:string) {
+    const job=id && failedByMessage.get(id);
+    return job ? <ImageFailure job={job} state={imageJobs}/> : null;
+  }
   const avatarFor = (item: LiveCharacter) => item.avatar_url;
   const ringing = incomingCall.ringing;
   const ringingId = ringing?.id;
@@ -1595,7 +1607,7 @@ export default function DokyeongLive() {
         {status && !status.configured && <div className={styles.systemBubble}>서버 접속 코드 설정이 필요해.</div>}
         {status?.authenticated && !status.ready && <div className={styles.systemBubble}>서버 환경변수 설정 필요: {status.missing.join(", ")}</div>}
 
-        {status?.authenticated && showMessages && messages.slice(-1000).map((message, index) => message.role === "assistant"
+        {status?.authenticated && showMessages && renderedMessages.map((message, index) => message.role === "assistant"
           ? <div id={"message-"+message.id} key={message.id || index} className={styles.assistantRow}>
               <button type="button" className={`${styles.messageAvatar} ${groupStyles.avatarButton}`} aria-label={`${activeName} 프로필 크게 보기`} onClick={()=>setProfileCharacter(activeCharacter)}><CharacterAvatar name={activeName} src={activeAvatar}/></button>
               <div className={styles.messageColumn}>
@@ -1604,10 +1616,11 @@ export default function DokyeongLive() {
                   <div className={styles.userStack}>
                     {message.image && <div className={styles.imageBubble}>
                       {photoThumbnail(message.image, activeName + "이 보낸 사진", activeName + "-사진")}
-                      <span className={styles.imageLabel}>{message.albumPhotoId ? "지우의 앨범" : "AI 생성 사진"}</span>
+                      <span className={styles.imageLabel}>{message.albumPhotoId ? activeName+"의 앨범" : "AI 생성 사진"}</span>
                       {!standaloneJiwoo && <button className={styles.imageEdit} onClick={()=>{editImageRef.current=message.id;setDraft("이 사진에서 ");draftInputRef.current?.focus();}}>이 사진 이어서 수정</button>}
                     </div>}
                     {message.content && <div className={[styles.bubble, styles.assistantBubble].join(" ")}>{message.content}</div>}
+                    {photoFailure(message.id)}
                   </div>
                   {message.ts && <time>{formatMessageTime(message.ts)}</time>}
                 </div>
@@ -1621,6 +1634,7 @@ export default function DokyeongLive() {
                     {photoThumbnail(message.image, "내가 보낸 사진", "보낸-사진")}
                   </div>}
                   {message.content && <div className={[styles.bubble, styles.userBubble].join(" ")}>{message.content}</div>}
+                  {photoFailure(message.id)}
                 </div>
               </div>
             </div>)}
@@ -1648,7 +1662,7 @@ export default function DokyeongLive() {
         </div>}
 
         {status?.authenticated && !historyReady && <div className={styles.systemBubble}>대화 기록을 동기화하고 있어.</div>}
-        <ImageJobTray state={imageJobs} hideFailures={standaloneJiwoo}/>
+        <ImageJobTray state={imageJobs} anchored={new Set(Array.from(failedByMessage.values(),job=>job.id))}/>
         {sharedHistory.error && <div className={styles.errorBubble} role="alert">{sharedHistory.error}</div>}
         {error && <div className={styles.errorBubble} role="alert">{error}</div>}
         {startingCall && !callOpen && <div className={styles.systemBubble} role="status">마이크를 연결하는 중…</div>}

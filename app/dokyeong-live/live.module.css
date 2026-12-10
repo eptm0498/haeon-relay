@@ -265,3 +265,6 @@
 .callSelfPreview span{position:absolute;bottom:0;left:0;right:0;background:#10151bc7;padding:5px 2px;font-size:9px;text-align:center;color:#fff}
 .callStageActions{flex-wrap:wrap;row-gap:12px;max-width:100%}
 @media(max-width:390px){.callStageActions{gap:8px}.callStageControl{min-width:44px}.callStageControl span{width:44px;height:44px}.callStageControl small{font-size:10px}}
+
+.imageFailure{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:4px 2px;color:#aaa;font-size:12px;line-height:1.5}
+.imageFailure button{font:inherit;color:inherit;background:transparent;border:0;padding:4px 0;text-decoration:underline;cursor:pointer}

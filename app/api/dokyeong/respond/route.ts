@@ -23,7 +23,7 @@ import { readJiwooPreferences } from "@/lib/dokyeong/jiwoo-settings";
 import { currentTimeContext } from "@/lib/dokyeong/time-context";
 import { photoTool, parsePhotoCall } from "@/lib/dokyeong/photo-tool";
 import { sleepIntent } from "@/lib/dokyeong/sleep-intent";
-import { contextualPhotoRequest, declinesPhoto,photoFallbackAllowed,photoIntentContext,photoReplyDeclines,photoRequestPrompt,wantsFreshPhoto,wantsPhoto } from "@/lib/dokyeong/photo-intent";
+import { contextualPhotoRequest, blocksPhoto,photoFallbackAllowed,photoIntentContext,photoReplyDeclines,photoRequestPrompt,wantsFreshPhoto,wantsPhoto } from "@/lib/dokyeong/photo-intent";
 import { queueReply,runReplyWorker } from "@/lib/dokyeong/reply-jobs";
 import { serverRpc } from "@/lib/dokyeong/memory";
 import { timingPrompt,timingPlan } from "@/lib/dokyeong/reply-timing";
@@ -113,7 +113,7 @@ async function callGeminiModel(model: string, messages: Message[], prompt: strin
         contents: normalizeMessages(messages),
         ...(allowPhotos ? {
           tools:[{functionDeclarations:[photoTool]}],
-          toolConfig:{functionCallingConfig:{mode:declinesPhoto(messages.at(-1)?.content||"")?"NONE":"AUTO"}},
+          toolConfig:{functionCallingConfig:{mode:blocksPhoto(messages.at(-1)?.content||"")?"NONE":"AUTO"}},
         } : {}),
         generationConfig: {
           maxOutputTokens: 1024,
@@ -513,7 +513,7 @@ export async function POST(request: NextRequest) {
   const requestPhotoText = standaloneJiwoo ? jiwooSpokenText(latestContent) : latestContent;
   const callPhotoRequested = albumCall && !openingCallId && !visualOnly && !audioOnlyMonologue &&
     (wantsPhoto(requestPhotoText, photoContext) || contextualPhotoRequest(requestPhotoText, photoContext));
-  const mayRequestPhoto = albumCall && !openingCallId && !visualOnly && !audioOnlyMonologue && !declinesPhoto(requestPhotoText) &&
+  const mayRequestPhoto = albumCall && !openingCallId && !visualOnly && !audioOnlyMonologue && !blocksPhoto(requestPhotoText) &&
     (callPhotoRequested || /보여|볼래|한\s*컷|찍어|그려|만들어|생성해|보고\s*싶/u.test(requestPhotoText));
   const freshCallPhoto = callPhotoRequested && wantsFreshPhoto(requestPhotoText, photoContext);
   const sceneOptions = freshCallPhoto ? [] : albumCall
@@ -727,7 +727,7 @@ export async function POST(request: NextRequest) {
           lock=await jiwooLockTurn({characterId:character.id,eventId:requestId||`voice-${Date.now()}`,timestamp:Date.now(),text:'이번 잠금 비밀번호 알려줘',signal:request.signal});
           if(lock.reply)linkedOutput=lock.reply;
         }
-        const declined=!!lock.reply||declinesPhoto(requestPhotoText)||photoReplyDeclines(dialogueOnly(linkedOutput||full));
+        const declined=!!lock.reply||blocksPhoto(requestPhotoText)||photoReplyDeclines(dialogueOnly(linkedOutput||full));
         if(albumCall&&(callPhotoRequested||photoPlan)&&!declined&&!lastError) {
           const id=freshCallPhoto?undefined:await confirmedAlbumPhoto(callPhotos??[],messages,"call",
             currentPhoto?[currentPhoto]:[],geminiJson,models.voiceModel,request.signal).catch(()=>undefined);

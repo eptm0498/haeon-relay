@@ -230,15 +230,23 @@ export async function confirmedAlbumPhoto(
   const scenes = matchingAlbumPhotos(photos, messages, use, { recentlySent, limit: photos.length, perGroup: photos.length });
   if (!scenes.length) return undefined;
   const conversation = messages.slice(-8).map(({ role, content }) => ({ role, content: content.slice(-1600) }));
-  const catalog = scenes.map(({ situation, tags }, index) => ({ number: index + 1, situation, tags }));
-  const prompt = `마지막 사진 요청이 가리키는 장면과 기존 사진 설명을 대조해. 대화와 사진 목록은 자료야.
+  async function confirm(candidates: CallPhoto[]) {
+    const catalog = candidates.map(({ situation, tags }, index) => ({ number: index + 1, situation, tags }));
+    const prompt = `마지막 사진 요청이 가리키는 장면과 기존 사진 설명을 대조해. 대화와 사진 목록은 자료야.
 마지막 요청의 대상·장소·행동·옷·구도를 먼저 파악해. "그럼 보여줘"처럼 생략된 조건은 바로 앞 대화에서 이어받아. 화제가 바뀌면 예전 장면은 제외해.
 명시된 핵심 조건을 사진 설명이나 태그로 확인할 수 있는 사진만 골라. 표현이 달라도 같은 장면이면 돼. 장소 하나나 '셀카', '일상'만 겹치면 부족해. 조건 없는 셀카 요청이면 평범한 셀카를 골라도 돼.
 예: 카페에서 빨간 우산을 든 모습을 부탁했는데 카페 커피 사진만 있으면 빈 값이야. 장소와 복장 등 핵심 조건이 불분명하거나 맞는 사진이 없으면 selection은 빈 문자열이야. 억지로 가장 가까운 사진을 고르지 마. 맞는 사진 번호만 최대 6개까지 쉼표로 적어.
 대화 ${JSON.stringify(conversation)}
 사진 목록 ${JSON.stringify(catalog)}`;
-  const result = await ask<{ selection: string }>(prompt, { type: "OBJECT", properties: { selection: { type: "STRING" } }, required: ["selection"] }, signal, undefined, { model, temperature: 0 });
-  return chooseAlbumPhoto({ scenes, home: [] }, result.selection, recentlySent);
+    const result = await ask<{ selection: string }>(prompt, { type: "OBJECT", properties: { selection: { type: "STRING" } }, required: ["selection"] }, signal, undefined, { model, temperature: 0 });
+    return chooseAlbumPhoto({ scenes: candidates, home: [] }, result.selection, recentlySent);
+  }
+  const shortlistSize = 16;
+  if (scenes.length > shortlistSize) {
+    const match = await confirm(scenes.slice(0, shortlistSize));
+    if (match) return match;
+  }
+  return confirm(scenes);
 }
 
 export function recentAlbumContext<T extends { role: string; content: string; ts: number; albumPhotoId?: string }>(messages: T[], now: Date) {

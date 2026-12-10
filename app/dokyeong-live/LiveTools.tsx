@@ -4,7 +4,7 @@ import type {Message} from './useSharedHistory';
 import JiwooPromptEditor from './JiwooPromptEditor';
 import JiwooProactiveEditor from './JiwooProactiveEditor';
 import styles from './live.module.css';
-type Preferences={quiet_start:number;quiet_end:number;daily_cap:number;interval_hours:number;image_daily_limit:number;character_daily_cap:number;image_used_today?:number;routine:string;situation:string;version:number};
+type Preferences={quiet_start:number;quiet_end:number;daily_cap:number;interval_hours:number;image_daily_limit:number;character_daily_cap:number;image_used_today:number;group_image_used_today:number;album_sent_today:number;routine:string;situation:string;version:number};
 type Memory={epoch:string;summary:string;covered_count:number;message_count:number};
 type Archive={messages:Message[];before:number|null;epoch:string};
 export async function dataCall<T>(action:string,characterId?:string,data?:object):Promise<T>{
@@ -17,7 +17,7 @@ export default function LiveTools({characterId,name,onOlder,onReset,onTestNotifi
  const [feedback,setFeedback]=useState(''),[busy,setBusy]=useState(false),[keep,setKeep]=useState(true);
  useEffect(()=>{
   let alive=true;setBefore(undefined);setResults(null);setFeedback('');
-  Promise.all([standaloneJiwoo?Promise.resolve(null):dataCall<Preferences>('settings'),dataCall<Memory>('memory',characterId)]).then(([p,m])=>{if(alive){setPreferences(p);setMemory(m);setSummary(m.summary||'');setBefore(m.message_count>100?m.message_count-99:1);}}).catch(e=>{if(alive)setFeedback(e.message);});return()=>{alive=false;};
+  Promise.all([dataCall<Preferences>('settings'),dataCall<Memory>('memory',characterId)]).then(([p,m])=>{if(alive){setPreferences(p);setMemory(m);setSummary(m.summary||'');setBefore(m.message_count>100?m.message_count-99:1);}}).catch(e=>{if(alive)setFeedback(e.message);});return()=>{alive=false;};
  },[characterId,standaloneJiwoo]);
  async function work(fn:()=>Promise<void>){setBusy(true);setFeedback('');try{await fn();}catch(e){setFeedback((e as Error).message);}finally{setBusy(false);}}
  async function older(){const page=await dataCall<Archive>('archive',characterId,{before});onOlder(page.messages);setBefore(page.before||1);setFeedback(page.messages.length?'이전 대화를 불러왔어.':'더 오래된 기록이 없어.');}
@@ -29,6 +29,12 @@ export default function LiveTools({characterId,name,onOlder,onReset,onTestNotifi
   const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`LIVE-${name}-${new Date().toISOString().slice(0,10)}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setFeedback('대화 TXT 파일을 내려받았어. 사진은 표시만 포함돼.');
  }
  return <div className={styles.tools}>
+  {preferences && <details><summary>오늘 사진 사용량 · 한국 시간</summary><div className={styles.toolFields}>
+   <p>개인 대화 생성 요청 {preferences.image_used_today}회 / 하루 {preferences.image_daily_limit}회<br/>
+   단체 대화 생성 요청 {preferences.group_image_used_today}회<br/>
+   전체 생성 요청 {preferences.image_used_today + preferences.group_image_used_today}회</p>
+   <p>사진첩에서 보낸 사진 {preferences.album_sent_today}장</p>
+  </div></details>}
   {standaloneJiwoo && <><JiwooProactiveEditor/><JiwooPromptEditor/></>}
   {!standaloneJiwoo && <details><summary>선톡 시간·상황·사진 한도</summary>{preferences&&<div className={styles.toolFields}>
    <p>모든 캐릭터에 적용돼. 방해 금지 시작과 끝이 같으면 시간 제한 없이 문맥으로 판단해. 최소 간격 0은 문맥에 따라 연락하며, 반복 선톡은 최소 15분 간격을 둬.</p>
@@ -37,7 +43,6 @@ export default function LiveTools({characterId,name,onOlder,onReset,onTestNotifi
    <label>선톡 하루 총 한도<input type="number" min={1} max={100} value={preferences.daily_cap} onChange={e=>setPreferences({...preferences,daily_cap:Number(e.target.value)})}/></label>
    <label>캐릭터별 최소 간격(시간 · 0은 문맥에 따라)<input type="number" min={0} max={24} value={preferences.interval_hours} onChange={e=>setPreferences({...preferences,interval_hours:Number(e.target.value)})}/></label>
    <label>캐릭터별 하루 선톡 한도<input type="number" min={1} max={50} value={preferences.character_daily_cap||20} onChange={e=>setPreferences({...preferences,character_daily_cap:Number(e.target.value)})}/></label>
-   <p>오늘 사진 요청 {preferences.image_used_today||0}개 / {preferences.image_daily_limit}개</p>
    <label>사진 하루 생성 한도<input type="number" min={1} max={100} value={preferences.image_daily_limit} onChange={e=>setPreferences({...preferences,image_daily_limit:Number(e.target.value)})}/></label>
    <label>생활·근무 일정<textarea aria-label="생활·근무 일정" maxLength={2000} value={preferences.routine} onChange={e=>setPreferences({...preferences,routine:e.target.value})}/></label>
    <label>현재 상황<textarea aria-label="현재 상황" maxLength={1000} placeholder="예: 오늘은 쉬는 날. 지금은 게임 중." value={preferences.situation} onChange={e=>setPreferences({...preferences,situation:e.target.value})}/></label>
