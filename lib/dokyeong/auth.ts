@@ -21,6 +21,15 @@ export function validAccessCode(input: string) {
   return timingSafeEqual(expected, actual);
 }
 
+export function authenticatedWorker(request: Request) {
+  // Worker routes stay disabled on deployments without the LIVE credential.
+  const workerSecret = process.env.LIVE_PROJECT_WORKER_SECRET;
+  if (!workerSecret?.trim()) return false;
+  const expected = Buffer.from(`Bearer ${workerSecret}`);
+  const actual = Buffer.from(request.headers.get("authorization") || "");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export function newSession() {
   const expiry = String(Date.now() + 7 * 24 * 60 * 60 * 1000);
   return { value: `${expiry}.${sign(expiry)}`, maxAge: 7 * 24 * 60 * 60 };

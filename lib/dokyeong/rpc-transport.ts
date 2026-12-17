@@ -1,3 +1,14 @@
+// Only an explicit LIVE configuration may receive RPCs and signed video requests.
+export function liveSupabase(env: NodeJS.ProcessEnv = process.env) {
+  const url = env.LIVE_SUPABASE_URL?.trim();
+  const key = env.LIVE_SUPABASE_KEY?.trim();
+  if (!url || !/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(url) ||
+      !key || !/^(?:sb_publishable_[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/.test(key)) {
+    throw new Error("Invalid LIVE Supabase project configuration");
+  }
+  return { origin: new URL(url).origin, key };
+}
+
 // Only retry reads and writes with explicit, stable idempotency keys.
 export function retryAllowed(name: string, body: object) {
   const action = (body as {action?: string}).action;
@@ -12,6 +23,8 @@ export function retryAllowed(name: string, body: object) {
 }
 
 export async function rpcTransport<T>(endpoint: string, key: string, name: string, body: object, timeout: number, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
+  if (!key.startsWith('sb_publishable_')) headers.Authorization = `Bearer ${key}`;
   const started = Date.now();
   const attempts = retryAllowed(name, body) ? 2 : 1;
   const budget = Math.max(1, Math.round(timeout));
@@ -21,7 +34,7 @@ export async function rpcTransport<T>(endpoint: string, key: string, name: strin
       const timeoutSignal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
       const response = await fetch(endpoint + name, {
         method: 'POST',
-        headers: {apikey:key, Authorization:`Bearer ${key}`, 'Content-Type':'application/json'},
+        headers,
         body: JSON.stringify(body), cache:'no-store',
         signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
       });

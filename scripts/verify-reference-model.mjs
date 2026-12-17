@@ -15,11 +15,11 @@ if (process.env.VERCEL_GIT_COMMIT_MESSAGE?.includes("[verify-reference-model]"))
   const response=await fetch(origin+"/api/dokyeong/characters",{headers:{Cookie:`dokyeong_live_session=${expiry}.${signature}`}});
   const character=(await response.json()).characters?.find(c=>c.name==="온유");
   if (!character?.avatar_url) throw new Error("Reference verification portrait unavailable");
-  const settings=readFileSync("lib/dokyeong/settings.ts","utf8");
-  const endpoint=settings.match(/const endpoint = "([^"]+)"/)[1];
-  const anon=settings.match(/const anonKey = "([^"]+)"/)[1];
-  const refsResponse=await fetch(endpoint+"live_read_character_references",{method:"POST",headers:{apikey:anon,Authorization:`Bearer ${anon}`,"Content-Type":"application/json"},body:JSON.stringify({server_token:process.env.CHARACTER_HISTORY_KEY,target_character:character.id})});
-  if (!refsResponse.ok) throw new Error("Server reference retrieval failed: "+refsResponse.status);
+  const {liveSupabase,rpcTransport}=await import("../lib/dokyeong/rpc-transport.ts");
+  const project=liveSupabase();
+  await rpcTransport(project.origin+"/rest/v1/rpc/",project.key,"live_read_character_references",{
+    server_token:process.env.CHARACTER_HISTORY_KEY,target_character:character.id,
+  },8000);
   console.log("REFERENCE_STORE_READ_OK");
   const dir=resolve("node_modules/.cache/reference-verify");mkdirSync(dir,{recursive:true});
   for (const name of ["reference-images","image-generation"]) {

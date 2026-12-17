@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { authenticated, noStore, unauthorized } from "@/lib/dokyeong/auth";
 import { isCallVideoScene, type CallVideoScene } from "@/lib/dokyeong/call-scenes";
 import { serverRpc } from "@/lib/dokyeong/memory";
+import { liveSupabase } from "@/lib/dokyeong/rpc-transport";
 
 type LegacyVideoScene = Exclude<CallVideoScene, "complete">;
 const pendingVideos = new Map<LegacyVideoScene, Promise<Uint8Array<ArrayBuffer> | null>>();
@@ -10,7 +11,8 @@ async function signedCompletedVideo() {
   const serverToken = process.env.CHARACTER_HISTORY_KEY;
   if (!serverToken) return null;
   try {
-    const endpoint = "https://ckesuyinmcqemgeemzlh.supabase.co/functions/v1/jiwoo-video-asset";
+    const { origin } = liveSupabase();
+    const endpoint = origin + "/functions/v1/jiwoo-video-asset";
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "x-live-server-token": serverToken },
@@ -21,8 +23,8 @@ async function signedCompletedVideo() {
     const data: unknown = await response.json();
     if (!data || typeof data !== "object" || !("url" in data) || typeof data.url !== "string") return null;
     const signed = new URL(data.url);
-    if (signed.protocol !== "https:" || signed.hostname !== "ckesuyinmcqemgeemzlh.supabase.co" ||
-      !signed.pathname.startsWith("/storage/v1/object/sign/jiwoo-call-videos/jiwoo-complete.mp4")) return null;
+    if (signed.origin !== origin || signed.username || signed.password ||
+      signed.pathname !== "/storage/v1/object/sign/jiwoo-call-videos/jiwoo-complete.mp4") return null;
     return signed.toString();
   } catch {
     return null;

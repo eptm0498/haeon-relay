@@ -1,14 +1,11 @@
 import { dokyeongPrompt } from "./character";
-import { rpcTransport } from "./rpc-transport";
-
-const endpoint = "https://ckesuyinmcqemgeemzlh.supabase.co/rest/v1/rpc/";
-// Supabase's public anon key. The editor capability is checked inside Postgres.
-const anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNrZXN1eWlubWNxZW1nZWVtemxoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIxMzQ4MzYsImV4cCI6MjA5NzcxMDgzNn0.TxYiy3xWoqMHrsWzntcr6CFA-nyRKhUgomkhCbFQi-Y";
+import { liveSupabase, rpcTransport } from "./rpc-transport";
 
 type CharacterRow = { prompt: string; version: number; updated_at: string };
 
 export async function rpc<T>(name: string, body: object, timeout = 5000, signal?: AbortSignal): Promise<T> {
-  return rpcTransport<T>(endpoint, anonKey, name, body, timeout, signal);
+  const { origin, key } = liveSupabase();
+  return rpcTransport<T>(origin + "/rest/v1/rpc/", key, name, body, timeout, signal);
 }
 
 export async function readCharacter() {

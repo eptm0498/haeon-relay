@@ -1,6 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rpcTransport,retryAllowed} from '../lib/dokyeong/rpc-transport.ts';
+import {liveSupabase,rpcTransport,retryAllowed} from '../lib/dokyeong/rpc-transport.ts';
+
+test('LIVE requires both dedicated project settings even if shared settings exist',()=>{
+ const origin='https://testtesttesttesttest.supabase.co';
+ const key='sb_publishable_Example123-_';
+ assert.deepEqual(liveSupabase({LIVE_SUPABASE_URL:origin+'/',LIVE_SUPABASE_KEY:key}),{origin,key});
+ for(const env of [
+  {},
+  {SUPABASE_URL:origin,SUPABASE_ANON_KEY:key},
+  {LIVE_SUPABASE_URL:origin},
+  {LIVE_SUPABASE_KEY:key},
+  {LIVE_SUPABASE_URL:'',LIVE_SUPABASE_KEY:''},
+  {LIVE_SUPABASE_URL:origin+'.example.invalid',LIVE_SUPABASE_KEY:key},
+  {LIVE_SUPABASE_URL:origin+'/rest/v1/',LIVE_SUPABASE_KEY:key},
+  {LIVE_SUPABASE_URL:origin,LIVE_SUPABASE_KEY:'sb_secret_example'},
+ ])assert.throws(()=>liveSupabase(env),/Invalid LIVE Supabase/);
+});
+
+test('publishable keys use apikey only, and legacy JWTs keep Bearer authentication',async()=>{
+ const original=globalThis.fetch;
+ try{
+  for(const key of ['sb_publishable_example','eyJabc.payload.signature']){
+   globalThis.fetch=async(_,options)=>{
+    const headers=new Headers(options.headers);
+    assert.equal(headers.get('apikey'),key);
+    assert.equal(headers.get('authorization'),key.startsWith('eyJ')?'Bearer '+key:null);
+    return Response.json({ok:true});
+   };
+   await rpcTransport('https://example.invalid/',key,'live_sync_history',{},1000);
+  }
+ }finally{globalThis.fetch=original;}
+});
 
 test('only known reads and idempotent appends/enqueues can retry',()=>{
  assert.equal(retryAllowed('live_sync_history',{action:'append'}),true);
