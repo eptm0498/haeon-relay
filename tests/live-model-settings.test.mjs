@@ -39,6 +39,7 @@ test("the same free model choices and their price and speed details serve chat a
   const voice = catalog.liveModelFields.voiceModel.models;
   assert.deepEqual(Object.keys(chat), Object.keys(catalog.geminiFreeModels));
   assert.deepEqual(voice, chat);
+  assert.equal(chat["gemini-helium"], "Gemini Helium");
   assert.ok(Object.hasOwn(chat, "gemini-4-hydrogen"));
   assert.ok(Object.hasOwn(chat, "gemini-3.1-flash-lite"));
   for (const model of ["gemini-4-carbon", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.7-flash"]) {
@@ -47,6 +48,18 @@ test("the same free model choices and their price and speed details serve chat a
   for (const detail of Object.values(catalog.geminiFreeModels)) {
     assert.ok(detail.paid.input > 0 && detail.paid.output > 0);
     assert.ok(detail.benchmark.tokensPerSecond > 0 && detail.benchmark.firstTokenSeconds > 0);
+  }
+});
+
+test("Helium can be selected independently for text and voice without changing the defaults", async () => {
+  for (const field of ["textModel", "voiceModel"]) {
+    const api = settingsApi();
+    const response = await api.save({ [field]: "gemini-helium" });
+    assert.equal(response.status, 200);
+    const saved = await response.json();
+    assert.equal(saved.overrides[field], "gemini-helium");
+    assert.equal(saved.defaults[field], "gemini-3.8-flash");
+    assert.equal(api.requests.at(-1).settings[field], "gemini-helium");
   }
 });
 

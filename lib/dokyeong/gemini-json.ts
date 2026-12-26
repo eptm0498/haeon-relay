@@ -11,7 +11,14 @@ export async function geminiJson<T>(prompt:string,schema:object,signal?:AbortSig
   attempts++;
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selected)}:generateContent`,{
    method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},
-   body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},...(image?[{inlineData:image}]:[])]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:6000,temperature:options?.temperature??0.6,thinkingConfig:{thinkingLevel:'low'}}}),
+   body:JSON.stringify({
+    contents:[{role:'user',parts:[{text:prompt},...(image?[{inlineData:image}]:[])]}],
+    generationConfig:{
+     responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:6000,
+     temperature:selected==='gemini-helium'?undefined:(options?.temperature??0.6),
+     thinkingConfig:{thinkingLevel:'low'},
+    },
+   }),
    signal:requestSignal,cache:'no-store'
   });
  };

@@ -117,7 +117,7 @@ async function callGeminiModel(model: string, messages: Message[], prompt: strin
         } : {}),
         generationConfig: {
           maxOutputTokens: 1024,
-          temperature: 0.9,
+          temperature: model === "gemini-helium" ? undefined : 0.9,
           thinkingConfig: { thinkingLevel: "low" },
         },
       }),

@@ -225,7 +225,7 @@ test('a generic home call scene selects from the home album without reading the 
 
 
 test('text, muted calls and spoken calls use their saved Gemini and ElevenLabs selections',{timeout:3000},async()=>{
- const models={textModel:'gemini-3.7-flash',voiceModel:'gemini-3.5-flash-lite',speechModel:'eleven_v4_turbo'};
+ const models={textModel:'gemini-3.5-flash-lite',voiceModel:'gemini-helium',speechModel:'eleven_v4_turbo'};
  for(const {realtime,wantVoice,expected} of [
   {realtime:false,wantVoice:false,expected:models.textModel},
   {realtime:true,wantVoice:false,expected:models.voiceModel},
@@ -234,6 +234,8 @@ test('text, muted calls and spoken calls use their saved Gemini and ElevenLabs s
   const f=fixture({realtime,wantVoice,models});
   f.contextReady();await tick();
   assert.match(f.modelUrl,new RegExp('/'+expected+':streamGenerateContent'));
+  assert.equal(f.modelBody.generationConfig.temperature,realtime?undefined:0.9);
+  assert.equal(f.modelBody.generationConfig.thinkingConfig.thinkingLevel,'low');
   assert.equal(f.sockets.length,wantVoice?1:0);
   if(wantVoice)assert.equal(new URL(f.sockets[0].url).searchParams.get('model_id'),models.speechModel);
   f.gates.headers.resolve(Response.json({},{status:404}));

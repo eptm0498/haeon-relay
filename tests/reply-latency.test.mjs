@@ -9,6 +9,22 @@ function compile(path,modules,extra={}){
 }
 const config={'./config':{liveConfig:{gemini:{responseModel:'selected-default',fallbackModel:'fallback'}}}};
 const success=()=>Response.json({candidates:[{content:{parts:[{text:'{"text":"반가워."}'}]}}]});
+test('Helium requests retain structured replies and omit sampling parameters',async()=>{
+ const requests=[];
+ const api=compile('../lib/dokyeong/gemini-json.ts',config,{fetch:async(url,options)=>{
+  requests.push({url,body:JSON.parse(options.body)});return success();
+ }});
+ const schema={type:'OBJECT',properties:{text:{type:'STRING'}}};
+ for(const model of ['gemini-helium','gemini-3.8-flash']){
+  await api.geminiJson('hello',schema,undefined,undefined,{model,temperature:0.85});
+ }
+ assert.match(requests[0].url,/\/gemini-helium:generateContent$/);
+ const generation=requests[0].body.generationConfig;
+ assert.equal(Object.hasOwn(generation,'temperature'),false);
+ assert.equal(generation.thinkingConfig.thinkingLevel,'low');
+ assert.deepEqual(generation.responseSchema,schema);
+ assert.equal(requests[1].body.generationConfig.temperature,0.85);
+});
 test('a transient provider error retries in the same lease with the same selected model and one overall deadline',async()=>{
  const requests=[];
  const api=compile('../lib/dokyeong/gemini-json.ts',config,{fetch:async(url,options)=>{requests.push({url,options});return requests.length===1?new Response(null,{status:503,headers:{'retry-after':'0'}}):success();}});

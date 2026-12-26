@@ -7,8 +7,13 @@ type GeminiModelDetails = {
 const flashIntroductoryRate = { input: 0.75, output: 3.75, offerUntil: "2026.12.31", afterOffer: { input: 1.5, output: 7.5 } };
 
 // Generally available Gemini Developer API models with a free text tier.
-// Google pricing and Artificial Analysis benchmarks checked 2026-11-15.
+// Google pricing and Artificial Analysis benchmarks checked 2026-11-15, Helium 2026-12-27.
 export const geminiFreeModels: Readonly<Record<string, GeminiModelDetails>> = {
+  "gemini-helium": {
+    name: "Gemini Helium",
+    paid: { input: 1.5, output: 7.5 },
+    benchmark: { tokensPerSecond: 198, firstTokenSeconds: 3.54, thinking: "Low" },
+  },
   "gemini-4-hydrogen": {
     name: "Gemini 4 Hydrogen",
     paid: { input: 1.5, output: 7.5 },
